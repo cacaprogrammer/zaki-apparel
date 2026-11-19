@@ -3,9 +3,11 @@
 use Livewire\Component;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 use App\Models\User;
 
 new class extends Component {
+    public string $adminCode = '';
     public string $name = '';
     public string $email = '';
     public string $phone = '';
@@ -27,6 +29,35 @@ new class extends Component {
 
     public function register(): void
     {
+        $key = 'admin-register|' . request()->ip();
+
+        if (RateLimiter::tooManyAttempts($key, 5)) {
+            $this->addError('adminCode', __('admin-auth.too_many_attempts', [
+                'seconds' => RateLimiter::availableIn($key),
+            ]));
+            return;
+        }
+
+        // Cek kode rahasia dulu, sebelum data lain diperiksa.
+        $this->validate([
+            'adminCode' => 'required|string',
+        ], [
+            'adminCode.required' => __('admin-auth.admin_code_invalid'),
+        ]);
+
+        $configuredCode = (string) config('services.admin.registration_code');
+
+        if ($configuredCode === '') {
+            $this->addError('adminCode', __('admin-auth.admin_code_not_configured'));
+            return;
+        }
+
+        if (!hash_equals($configuredCode, $this->adminCode)) {
+            RateLimiter::hit($key, 600);
+            $this->addError('adminCode', __('admin-auth.admin_code_invalid'));
+            return;
+        }
+
         $this->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|email|unique:users,email',
@@ -38,6 +69,8 @@ new class extends Component {
             'agree.accepted' => __('admin-auth.must_agree'),
             'passwordConfirmation.same' => __('admin-auth.password_mismatch'),
         ]);
+
+        RateLimiter::clear($key);
 
         $user = User::create([
             'name' => $this->name,
@@ -58,6 +91,17 @@ new class extends Component {
 <div class="auth-card">
     <h1>{{ __('admin-auth.register_title') }}</h1>
     <p class="sub">{{ __('admin-auth.register_subtitle') }}</p>
+
+    <div class="auth-field">
+        <label>{{ __('admin-auth.admin_code') }}</label>
+        <div class="auth-input-wrap">
+            <input type="password" wire:model="adminCode" placeholder="{{ __('admin-auth.admin_code_placeholder') }}" autocomplete="off">
+            <span class="icon">
+                <svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+            </span>
+        </div>
+        @error('adminCode') <div class="auth-error" style="margin-top:6px; margin-bottom:0;">{{ $message }}</div> @enderror
+    </div>
 
     <div class="auth-field">
         <label>{{ __('admin-auth.full_name') }}</label>

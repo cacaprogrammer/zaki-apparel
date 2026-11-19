@@ -1,9 +1,18 @@
 .product-layout{ display:grid; grid-template-columns: 1fr 1.05fr; gap:40px; padding: 34px 24px 30px; align-items:start; max-width:1100px; margin:0 auto; }
 
-.gallery-main{ width:100%; max-width:480px; height:360px; border-radius:5px; background:var(--cream); display:flex; align-items:center; justify-content:center; margin-bottom:14px; overflow:hidden; }
-.gallery-main img{ width:100%; height:100%; object-fit:cover; object-position: center 30%; }
-.gallery-thumbs{ display:grid; grid-template-columns: repeat(3, 1fr); gap:10px; max-width:480px; }
-.gallery-thumb{ width:100%; aspect-ratio: 1/1; border-radius:5px; border:1.5px solid var(--line); overflow:hidden; cursor:pointer; transition: border-color .15s; }
+.gallery-main{ width:100%; max-width:480px; aspect-ratio: 1 / 1; border-radius:10px; background:var(--cream); display:flex; align-items:center; justify-content:center; margin-bottom:14px; overflow:hidden; }
+.gallery-main img{ width:100%; height:100%; object-fit:cover; object-position: center center; }
+
+.gallery-thumbs{
+  display:flex; gap:10px; max-width:480px; overflow-x:auto; scroll-snap-type:x mandatory;
+  padding-bottom:4px; scrollbar-width:none; -ms-overflow-style:none;
+}
+.gallery-thumbs::-webkit-scrollbar{ display:none; }
+.gallery-thumb{
+  flex:0 0 calc((100% - 20px) / 3); aspect-ratio: 1/1; border-radius:8px;
+  border:1.5px solid var(--line); overflow:hidden; cursor:pointer; transition: border-color .15s;
+  scroll-snap-align:start;
+}
 .gallery-thumb.active{ border-color:var(--gold-deep); }
 .gallery-thumb img{ width:100%; height:100%; object-fit:cover; }
 
@@ -14,7 +23,16 @@
 .breadcrumb-inner .current{color:var(--ink); font-weight:600;}
 
 /* ---------- RATING SUMMARY DI BAWAH FOTO ---------- */
-.rating-summary-mini{ box-sizing:border-box; width:100%; max-width:480px; margin-top:24px; border:1px solid var(--line); border-radius:10px; padding:28px 22px 34px; }
+.rating-summary-mini{
+  box-sizing:border-box;
+  width:100%;
+  max-width:480px;
+  margin-top:24px;
+  background:#fff;
+  border:1px solid var(--line);
+  border-radius:10px;
+  padding:28px 22px 34px;
+}
 .rating-summary-mini .rating-summary-score{ display:flex; align-items:flex-start; gap:16px; margin-bottom:20px; padding-top:2px; }
 
 .product-info{ margin-top:-9px; }
@@ -53,7 +71,7 @@
 .stock-note{ font-size:12.5px; color:#4E8B5C; font-weight:600; }
 
 .cta-row{ display:flex; gap:12px; margin-bottom:16px; }
-.btn-add-cart{ flex:1; display:flex; align-items:center; justify-content:center; gap:10px; border:1.5px solid var(--ink); background:transparent; color:var(--ink); border-radius:3px; padding:16px; font-size:13px; font-weight:700; letter-spacing:0.6px; text-transform:uppercase; cursor:pointer; transition: all .18s; }
+.btn-add-cart{ flex:1; display:flex; align-items:center; justify-content:center; gap:10px; border:1.5px solid var(--ink); background:#fff; color:var(--ink); border-radius:3px; padding:16px; font-size:13px; font-weight:700; letter-spacing:0.6px; text-transform:uppercase; cursor:pointer; transition: all .18s; }
 .btn-add-cart:hover{ background:var(--ink); color:#fff; }
 .btn-wish{ width:52px; flex-shrink:0; border:1.5px solid var(--line); background:#fff; border-radius:3px; display:flex; align-items:center; justify-content:center; cursor:pointer; }
 .btn-wish.active svg{ fill:#C77C86; stroke:#C77C86; }
@@ -131,14 +149,29 @@
   cursor:pointer;
 }
 
+/* ---------- CATATAN, KOSONG, MUAT LEBIH BANYAK ---------- */
+.review-note{ font-size:12.5px; color:var(--muted); line-height:1.6; background:#fff; border:1px solid var(--line); border-radius:8px; padding:12px 16px; margin-bottom:18px; }
+.review-note a{ color:var(--gold-deep); font-weight:700; text-decoration:underline; }
+.reviews-empty{ text-align:center; font-size:13px; color:var(--muted); padding:40px 0; }
+.btn-load-more{
+  display:block; margin:24px auto 0; border:1.5px solid var(--ink); border-radius:8px; background:#fff; color:var(--ink);
+  padding:12px 28px; font-size:12px; font-weight:700; letter-spacing:0.5px; text-transform:uppercase; cursor:pointer; transition: all .15s;
+}
+.btn-load-more:hover{ background:var(--ink); color:#fff; }
+
+/* ---------- KARTU ULASAN ---------- */
 .review-card{ display:flex; gap:14px; padding:22px 0; border-bottom:1px solid var(--line); }
-.review-avatar{ width:38px; height:38px; border-radius:50%; object-fit:cover; flex-shrink:0; background:var(--cream); }
-.review-content{ flex:1; }
+.review-avatar{
+  width:38px; height:38px; border-radius:50%; flex-shrink:0; background:var(--cream); border:1px solid var(--line);
+  display:flex; align-items:center; justify-content:center; font-size:14px; font-weight:700; color:var(--gold-deep);
+}
+.review-content{ flex:1; min-width:0; }
 .review-top-row{ display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin-bottom:4px; }
 .review-name{ font-size:13.5px; font-weight:700; color:var(--ink); }
 .review-date{ font-size:11.5px; color:var(--muted); white-space:nowrap; flex-shrink:0; }
-.review-stars{ color:var(--gold); font-size:12px; letter-spacing:2px; margin-bottom:8px; }
-.review-text{ font-size:13px; color:var(--muted); line-height:1.7; margin-bottom:12px; }
+.review-stars{ color:var(--gold); font-size:12px; letter-spacing:2px; margin-bottom:6px; }
+.review-variant{ font-size:11.5px; color:var(--muted); margin-bottom:8px; }
+.review-text{ font-size:13px; color:var(--muted); line-height:1.7; margin-bottom:12px; white-space:pre-line; overflow-wrap:anywhere; }
 .review-actions{ display:flex; gap:18px; margin-bottom:10px; }
 .review-actions button{ background:none; border:none; font-size:11.5px; font-weight:600; color:var(--muted); cursor:pointer; display:flex; align-items:center; gap:5px; padding:0; transition: color .15s; }
 .review-actions button svg{ flex-shrink:0; transition: fill .15s, stroke .15s; }
@@ -146,21 +179,11 @@
 .review-like.active{ color:var(--gold-deep); }
 .review-like.active svg{ fill:var(--gold-deep); stroke:var(--gold-deep); }
 
-/* ---------- WRITE A REVIEW / TAMBAH KOMENTAR ---------- */
-.write-review-box{ border:1px solid var(--line); border-radius:8px; padding:18px 20px; margin-bottom:24px; }
-.write-review-head{ display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; }
-.write-review-head .label{ font-size:12.5px; font-weight:700; letter-spacing:0.4px; text-transform:uppercase; color:var(--ink); }
-.write-review-stars{ display:flex; gap:4px; }
-.write-review-stars .star-select{ font-size:18px; color:var(--line); cursor:pointer; line-height:1; }
-.write-review-stars .star-select.active{ color:var(--gold); }
-.write-review-input{ width:100%; box-sizing:border-box; border:1.5px solid var(--line); border-radius:8px; padding:12px 14px; font-size:13px; font-family:inherit; color:var(--ink); background:var(--cream); resize:vertical; margin-bottom:12px; }
-.write-review-input:focus{ outline:none; border-color:var(--gold-deep); }
-.btn-submit-review{ border:none; border-radius:8px; background:var(--ink); color:#fff; padding:11px 22px; font-size:12.5px; font-weight:700; letter-spacing:0.5px; text-transform:uppercase; cursor:pointer; }
-
 /* ---------- REPLY FORM & LIST ---------- */
 .reply-form{ margin-top:12px; margin-bottom:6px; }
 .reply-form textarea{ width:100%; box-sizing:border-box; border:1.5px solid var(--line); border-radius:8px; padding:10px 12px; font-size:12.5px; font-family:inherit; color:var(--ink); background:var(--cream); resize:vertical; margin-bottom:8px; }
 .reply-form textarea:focus{ outline:none; border-color:var(--gold-deep); }
+.reply-error{ color:#B3261E; font-size:11.5px; margin:-2px 0 8px; font-weight:500; }
 .reply-form-actions{ display:flex; justify-content:flex-end; gap:8px; }
 .btn-cancel-reply{ border:1.5px solid var(--line); border-radius:6px; background:#fff; color:var(--ink); padding:8px 14px; font-size:11.5px; font-weight:700; cursor:pointer; }
 .btn-submit-reply{ border:none; border-radius:6px; background:var(--ink); color:#fff; padding:8px 16px; font-size:11.5px; font-weight:700; cursor:pointer; }
@@ -170,7 +193,13 @@
 .reply-item .reply-top-row{ display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin-bottom:3px; }
 .reply-item .reply-name{ font-size:12.5px; font-weight:700; color:var(--ink); }
 .reply-item .reply-date{ font-size:11px; color:var(--muted); white-space:nowrap; }
-.reply-item .reply-text{ font-size:12.5px; color:var(--muted); line-height:1.6; margin:0; }
+.reply-item .reply-text{ font-size:12.5px; color:var(--muted); line-height:1.6; margin:0; white-space:pre-line; overflow-wrap:anywhere; }
+.reply-badge{
+  display:inline-block; margin-left:8px; padding:2px 8px; border-radius:20px; background:rgba(201,152,46,0.16);
+  color:var(--gold-deep); font-size:10px; font-weight:700; letter-spacing:0.4px; text-transform:uppercase; vertical-align:middle;
+}
+.reply-delete{ background:none; border:none; padding:0; margin-top:4px; font-size:11px; font-weight:600; color:var(--muted); text-decoration:underline; cursor:pointer; }
+.reply-delete:hover{ color:#B3261E; }
 
 .rating-summary-score{ display:flex; align-items:center; gap:16px; margin-bottom:24px; }
 .score-num{ font-family:'Playfair Display', serif; font-size:44px; font-weight:800; color:var(--gold-deep); line-height:1; }

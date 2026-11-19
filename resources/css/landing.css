@@ -247,3 +247,21 @@
 @media (max-width: 900px){
   .contact-inner{ grid-template-columns: 1fr; }
 }
+
+/* ===== TAMBAHKAN INI ke landing.css (untuk .product-fav di card Best Seller / Category) ===== */
+.product-fav svg{
+  transition: fill .15s ease, stroke .15s ease;
+}
+.product-fav.active svg{
+  fill: #FF5C8A;
+  stroke: #FF5C8A;
+}
+
+/* ===== TAMBAHKAN INI ke product.css (untuk .btn-wish di Product Detail) ===== */
+.btn-wish svg{
+  transition: fill .15s ease, stroke .15s ease;
+}
+.btn-wish.active svg{
+  fill: #FF5C8A;
+  stroke: #FF5C8A;
+}

@@ -35,4 +35,9 @@ return [
         ],
     ],
 
+    'admin' => [
+        // Kode rahasia untuk mendaftar akun admin lewat halaman /admin/register.
+        'registration_code' => env('ADMIN_REGISTRATION_CODE'),
+    ],
+
 ];

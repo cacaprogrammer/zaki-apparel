@@ -10,6 +10,12 @@
     <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 
     @vite(['resources/css/user.css', 'resources/css/landing.css'])
+
+    <script
+        src="https://app.{{ config('midtrans.is_production') ? '' : 'sandbox.' }}midtrans.com/snap/snap.js"
+        data-client-key="{{ config('midtrans.client_key') }}">
+    </script>
+
     @livewireStyles
 </head>
 <body style="margin:0; font-family:'Inter', sans-serif; background:var(--cream, #FAF6EE);">

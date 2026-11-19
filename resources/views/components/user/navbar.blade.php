@@ -1,12 +1,33 @@
+@once
+<style>
+    /* Titik notifikasi belum dibaca di ikon pengguna */
+    .navbar-icon-btn.has-notif-badge{ position:relative; }
+    .nav-notif-dot{
+        position:absolute; top:-2px; right:-4px;
+        width:9px; height:9px; border-radius:50%;
+        background:var(--gold, #C9982E);
+        box-shadow:0 0 0 2px #fff;
+        pointer-events:none;
+    }
+</style>
+@endonce
+
 <header class="site-navbar"
+    @keydown.escape.window="langOpen = false"
     x-data="{
         mobileOpen: false,
         catOpen: false,
         userOpen: false,
+        langOpen: false,
         activeNav: (window.location.hash === '#best-seller') ? 'bestseller'
             : (window.location.hash === '#contact-us') ? 'contact'
             : 'home'
     }">
+    @php
+        // Kategori diambil beneran dari database, ikut ter-update kalau Admin ubah/tambah/hapus kategori.
+        $navCategories = \App\Models\Category::orderBy('name')->get();
+    @endphp
+
     <div class="navbar-inner">
         <a href="{{ url('/') }}" class="navbar-logo">
             <img src="{{ asset('images/logo.png') }}" alt="Zaki Apparel">
@@ -29,22 +50,12 @@
                     <div class="navbar-dropdown-panel-inner">
                         <div class="panel-title">{{ __('layout.shop_by_category') }}</div>
 
-                        <a href="{{ route('category', 'school-uniform') }}" class="cat-item">
-                            <span class="cat-name">{{ __('layout.cat_school_uniform') }}</span>
-                            <span class="cat-desc">{{ __('layout.cat_school_uniform_desc') }}</span>
-                        </a>
-                        <a href="{{ route('category', 'classic-shirt') }}" class="cat-item">
-                            <span class="cat-name">{{ __('layout.cat_classic_shirt') }}</span>
-                            <span class="cat-desc">{{ __('layout.cat_classic_shirt_desc') }}</span>
-                        </a>
-                        <a href="{{ route('category', 'flannel-shirt') }}" class="cat-item">
-                            <span class="cat-name">{{ __('layout.cat_flannel_shirt') }}</span>
-                            <span class="cat-desc">{{ __('layout.cat_flannel_shirt_desc') }}</span>
-                        </a>
-                        <a href="{{ route('category', 'striped-shirt') }}" class="cat-item">
-                            <span class="cat-name">{{ __('layout.cat_striped_shirt') }}</span>
-                            <span class="cat-desc">{{ __('layout.cat_striped_shirt_desc') }}</span>
-                        </a>
+                        @foreach($navCategories as $navCat)
+                            <a href="{{ route('category', $navCat->slug) }}" class="cat-item">
+                                <span class="cat-name">{{ $navCat->name }}</span>
+                                <span class="cat-desc">{{ $navCat->description }}</span>
+                            </a>
+                        @endforeach
 
                         <a href="{{ route('category') }}" class="view-all">{{ __('layout.view_all_categories') }}</a>
                     </div>
@@ -75,9 +86,13 @@
             </a>
 
             @auth
+                {{-- Dropdown profile: hanya My Profile + Logout. Notifikasi dipindah ke halaman Profile. --}}
                 <div class="navbar-user" :class="{ 'open': userOpen }" @click.outside="userOpen = false">
-                    <button type="button" class="navbar-icon-btn" @click="userOpen = !userOpen">
+                    <button type="button" class="navbar-icon-btn has-notif-badge" @click="userOpen = !userOpen">
                         <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20.5c1.6-4 4.4-6 7.5-6s5.9 2 7.5 6"/></svg>
+                        <livewire:notification-badge />
+                        {{-- Titik yang sama untuk balasan chat admin yang belum dibaca --}}
+                        <livewire:chat-unread mode="dot" />
                     </button>
                     <div class="navbar-user-panel">
                         <div class="navbar-user-header">
@@ -85,8 +100,8 @@
                                 <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20.5c1.6-4 4.4-6 7.5-6s5.9 2 7.5 6"/></svg>
                             </div>
                             <div class="navbar-user-info">
-                                <span class="navbar-user-name">{{ auth()->user()->name }}</span>
-                                <span class="navbar-user-email">{{ auth()->user()->email }}</span>
+                                <span class="navbar-user-name">{{ Auth::user()->name }}</span>
+                                <span class="navbar-user-email">{{ Auth::user()->email }}</span>
                             </div>
                         </div>
 
@@ -97,27 +112,48 @@
                             {{ __('layout.my_profile') }}
                         </a>
 
-                        <div class="navbar-user-divider"></div>
-
                         <form method="POST" action="{{ route('logout') }}">
                             @csrf
                             <button type="submit" class="navbar-user-item navbar-user-item-danger">
-                                <svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                                <svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
                                 {{ __('layout.logout') }}
                             </button>
                         </form>
                     </div>
                 </div>
             @else
+                {{-- Guest melihat tombol outline "Masuk"/"Login" (pill, tanpa latar warna). --}}
                 <a href="{{ route('login') }}" class="navbar-login-link">
-                    {{ __('layout.nav_login') }}
+                    {{ __('layout.login') }}
                 </a>
             @endauth
 
-            <div class="navbar-lang">
-                <a href="{{ route('lang.switch', 'id') }}" class="{{ app()->getLocale() === 'id' ? 'active' : '' }}">ID</a>
-                <span>/</span>
-                <a href="{{ route('lang.switch', 'en') }}" class="{{ app()->getLocale() === 'en' ? 'active' : '' }}">EN</a>
+            {{-- Switcher bahasa: satu ikon globe, klik untuk memilih bahasa --}}
+            <div class="navbar-lang" :class="{ 'open': langOpen }" @click.outside="langOpen = false">
+                <button type="button" class="navbar-icon-btn"
+                        @click="langOpen = !langOpen"
+                        aria-label="{{ __('layout.language') }}">
+                    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/></svg>
+                </button>
+                <div class="navbar-lang-panel">
+                    <div class="navbar-lang-title">{{ __('layout.language') }}</div>
+
+                    <a href="{{ route('lang.switch', 'id') }}" class="navbar-lang-item {{ app()->getLocale() === 'id' ? 'active' : '' }}">
+                        <span class="navbar-lang-code">ID</span>
+                        <span class="navbar-lang-name">{{ __('layout.lang_id') }}</span>
+                        @if(app()->getLocale() === 'id')
+                            <svg class="navbar-lang-check" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                        @endif
+                    </a>
+
+                    <a href="{{ route('lang.switch', 'en') }}" class="navbar-lang-item {{ app()->getLocale() === 'en' ? 'active' : '' }}">
+                        <span class="navbar-lang-code">EN</span>
+                        <span class="navbar-lang-name">{{ __('layout.lang_en') }}</span>
+                        @if(app()->getLocale() === 'en')
+                            <svg class="navbar-lang-check" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                        @endif
+                    </a>
+                </div>
             </div>
 
             <button type="button" class="navbar-burger" @click="mobileOpen = !mobileOpen">
@@ -151,13 +187,7 @@
                 <button type="submit" class="navbar-mobile-logout">{{ __('layout.logout') }}</button>
             </form>
         @else
-            <a href="{{ route('login') }}">{{ __('layout.nav_login') }}</a>
+            <a href="{{ route('login') }}" class="navbar-login-link" style="width:100%; text-align:center;">{{ __('layout.login') }}</a>
         @endauth
-
-        <div class="navbar-lang" style="margin-top:14px;">
-            <a href="{{ route('lang.switch', 'id') }}" class="{{ app()->getLocale() === 'id' ? 'active' : '' }}">ID</a>
-            <span>/</span>
-            <a href="{{ route('lang.switch', 'en') }}" class="{{ app()->getLocale() === 'en' ? 'active' : '' }}">EN</a>
-        </div>
     </div>
 </header>

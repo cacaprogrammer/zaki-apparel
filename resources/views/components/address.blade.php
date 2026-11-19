@@ -2,6 +2,7 @@
 
 use Livewire\Component;
 use Illuminate\Support\Facades\Auth;
+use App\Models\Address;
 
 new class extends Component {
     public bool $showLogoutModal = false;
@@ -25,31 +26,46 @@ new class extends Component {
     public function mount(): void
     {
         $user = Auth::user();
-        $this->name = $user->name ?? 'Queenza';
-        $this->email = $user->email ?? 'quincaa@email.com';
+        $this->name = $user->name ?? 'User';
+        $this->email = $user->email ?? '';
         $this->avatarInitial = strtoupper(substr(trim($this->name), 0, 1)) ?: 'U';
 
-        // Dummy data — nanti diganti dengan data alamat asli dari database
-        $this->addresses = [
-            [
-                'id' => 1,
+        // Migrasi ringan sekali jalan: kalau user belum pernah punya baris di
+        // tabel `addresses` sama sekali, tapi dulu sempat isi alamat tunggal
+        // di kolom `users.address` (dipakai fallback lama Checkout), jadikan
+        // itu alamat pertama & default-nya — biar data lama tidak hilang.
+        if ($user->addresses()->doesntExist() && !empty($user->address)) {
+            Address::create([
+                'user_id' => $user->id,
                 'label' => 'Home',
-                'name' => 'Queenza',
-                'phone' => '+62 812 3456 7890',
-                'full_address' => 'Jl. Kenanga No. 12, RT 04/RW 02, Kelurahan Sukamaju, Kec. Lowokwaru',
-                'city' => 'Malang, Jawa Timur',
-                'postal_code' => '65141',
-            ],
-            [
-                'id' => 2,
-                'label' => 'Office',
-                'name' => 'Queenza',
-                'phone' => '+62 812 3456 7890',
-                'full_address' => 'Jl. Ahmad Yani No. 88, Gedung Graha Pena Lt. 5',
-                'city' => 'Surabaya, Jawa Timur',
-                'postal_code' => '60234',
-            ],
-        ];
+                'name' => $user->name,
+                'phone' => $user->phone_number ?? '-',
+                'full_address' => $user->address,
+                'city' => '',
+                'postal_code' => '',
+                'is_default' => true,
+            ]);
+        }
+
+        $this->loadAddresses();
+    }
+
+    protected function loadAddresses(): void
+    {
+        $this->addresses = Auth::user()
+            ->addresses()
+            ->orderByDesc('is_default')
+            ->orderByDesc('id')
+            ->get()
+            ->toArray();
+    }
+
+    /**
+     * Jumlah notifikasi belum dibaca milik pengguna yang login (untuk lencana di sidebar).
+     */
+    public function getUnreadNotificationCountProperty(): int
+    {
+        return Auth::check() ? Auth::user()->unreadNotifications()->count() : 0;
     }
 
     public function openAddForm(): void
@@ -103,24 +119,58 @@ new class extends Component {
         ];
 
         if ($this->editingId !== null) {
-            foreach ($this->addresses as $i => $address) {
-                if ($address['id'] === $this->editingId) {
-                    $this->addresses[$i] = ['id' => $this->editingId, ...$data];
-                    break;
-                }
-            }
+            Address::where('id', $this->editingId)
+                ->where('user_id', Auth::id())
+                ->update($data);
         } else {
-            $newId = count($this->addresses) > 0 ? max(array_column($this->addresses, 'id')) + 1 : 1;
-            $this->addresses[] = ['id' => $newId, ...$data];
+            // Alamat pertama yang pernah ditambahkan otomatis jadi default,
+            // supaya user selalu punya 1 default address begitu nambah alamat.
+            $isFirstAddress = Auth::user()->addresses()->doesntExist();
+
+            Address::create([
+                ...$data,
+                'user_id' => Auth::id(),
+                'is_default' => $isFirstAddress,
+            ]);
         }
 
         $this->showForm = false;
         $this->editingId = null;
+
+        $this->loadAddresses();
     }
 
     public function deleteAddress(int $id): void
     {
-        $this->addresses = array_values(array_filter($this->addresses, fn($a) => $a['id'] !== $id));
+        $address = Address::where('id', $id)->where('user_id', Auth::id())->first();
+        if (!$address) {
+            return;
+        }
+
+        $wasDefault = $address->is_default;
+        $address->delete();
+
+        // Kalau yang dihapus itu default, otomatis lempar status default
+        // ke alamat lain yang tersisa (paling baru), biar user tetap
+        // selalu punya default address selama masih ada alamat tersimpan.
+        if ($wasDefault) {
+            $next = Auth::user()->addresses()->orderByDesc('id')->first();
+            $next?->update(['is_default' => true]);
+        }
+
+        $this->loadAddresses();
+    }
+
+    /**
+     * INI FITUR BARU: "Use This Address" -> jadikan alamat ini default.
+     * Alamat default inilah yang otomatis kepilih di halaman Checkout.
+     */
+    public function setDefault(int $id): void
+    {
+        Auth::user()->addresses()->update(['is_default' => false]);
+        Address::where('id', $id)->where('user_id', Auth::id())->update(['is_default' => true]);
+
+        $this->loadAddresses();
     }
 };
 ?>
@@ -158,11 +208,14 @@ new class extends Component {
                 <a href="{{ route('chat') }}">
                     <svg viewBox="0 0 24 24"><path d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z"/></svg>
                     {{ __('profile.chat') }}
+                    <livewire:chat-unread />
                 </a>
                 <a href="{{ route('notifications') }}">
                     <svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 5-2 6-2 6h16s-2-1-2-6"/><path d="M10 19a2 2 0 0 0 4 0"/></svg>
                     {{ __('profile.notifications') }}
-                    <span class="nav-badge-count">5</span>
+                    @if($this->unreadNotificationCount > 0)
+                        <span class="nav-badge-count">{{ $this->unreadNotificationCount }}</span>
+                    @endif
                 </a>
 
                 <button type="button" class="logout" wire:click="$set('showLogoutModal', true)">
@@ -200,13 +253,27 @@ new class extends Component {
 
             <div class="address-list-scroll">
                 @forelse($addresses as $address)
-                    <div class="address-card">
+                    <div class="address-card {{ $address['is_default'] ? 'is-default' : '' }}">
                         <span class="address-tag">{{ $address['label'] }}</span>
+                        @if($address['is_default'])
+                            <span class="address-default-badge">
+                                <svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>
+                                {{ __('address.default') }}
+                            </span>
+                        @endif
+
                         <div class="name">{{ $address['name'] }}</div>
                         <div class="text">{{ $address['full_address'] }}, {{ $address['city'] }} {{ $address['postal_code'] }} · {{ $address['phone'] }}</div>
 
-                        <button type="button" class="address-edit-btn" wire:click="editAddress({{ $address['id'] }})">{{ __('address.edit') }}</button>
-                        <button type="button" class="address-delete-btn" wire:click="deleteAddress({{ $address['id'] }})">{{ __('address.delete') }}</button>
+                        <div class="address-card-actions">
+                            @if(!$address['is_default'])
+                                <button type="button" class="address-use-btn" wire:click="setDefault({{ $address['id'] }})">
+                                    {{ __('address.use_this_address') }}
+                                </button>
+                            @endif
+                            <button type="button" class="address-edit-btn-inline" wire:click="editAddress({{ $address['id'] }})">{{ __('address.edit') }}</button>
+                            <button type="button" class="address-delete-btn-inline" wire:click="deleteAddress({{ $address['id'] }})">{{ __('address.delete') }}</button>
+                        </div>
                     </div>
                 @empty
                     <div class="address-empty">{{ __('address.no_addresses') }}</div>

@@ -1,15 +1,17 @@
 <?php
 
 use Livewire\Component;
+use App\Models\Product;
+use App\Concerns\TogglesWishlist;
 
 new class extends Component {
+    use TogglesWishlist;
+
     public array $cartItems = [];
     public array $selected = [];
 
     public string $promoCode = '';
     public ?string $promoMessage = null;
-
-    public array $suggestedProducts = [];
 
     public function mount(): void
     {
@@ -18,13 +20,6 @@ new class extends Component {
         foreach ($this->cartItems as $item) {
             $this->selected[$item['id']] = true;
         }
-
-        $this->suggestedProducts = [
-            ['slug' => 'sky-blue-kids-1', 'name' => 'Kemeja Sky Blue Kids', 'category' => 'Flannel Shirt', 'price' => 149000, 'image' => '/images/products/flannel-shirt.jpg', 'badge' => 'New'],
-            ['slug' => 'sky-blue-kids-2', 'name' => 'Kemeja Sky Blue Kids', 'category' => 'Flannel Shirt', 'price' => 149000, 'image' => '/images/products/flannel-1.jpg', 'badge' => 'New'],
-            ['slug' => 'sky-blue-kids-3', 'name' => 'Kemeja Sky Blue Kids', 'category' => 'Flannel Shirt', 'price' => 149000, 'image' => '/images/products/flannel-2.jpg', 'badge' => 'New'],
-            ['slug' => 'sky-blue-kids-4', 'name' => 'Kemeja Sky Blue Kids', 'category' => 'Flannel Shirt', 'price' => 149000, 'image' => '/images/products/flannel-3.jpg', 'badge' => 'New'],
-        ];
     }
 
     protected function syncSession(): void
@@ -114,6 +109,17 @@ new class extends Component {
     public function getTotalProperty(): int
     {
         return $this->subtotal + $this->tax;
+    }
+
+    public function getSuggestedItemsProperty()
+    {
+        $cartSlugs = collect($this->cartItems)->pluck('slug')->filter()->values()->all();
+
+        return Product::with('category')
+            ->whereNotIn('slug', $cartSlugs)
+            ->inRandomOrder()
+            ->take(4)
+            ->get();
     }
 };
 ?>
@@ -237,23 +243,31 @@ new class extends Component {
         </div>
 
         <div class="product-grid">
-            @foreach($suggestedProducts as $product)
-                <div class="product-card">
+            @foreach($this->suggestedItems as $item)
+                <div class="product-card" wire:key="suggest-{{ $item->id }}">
                     <div class="img-wrap">
-                        @if($product['badge'])
-                            <span class="product-badge">{{ $product['badge'] }}</span>
+                        @if($item->badge)
+                            <span class="product-badge">{{ $item->badge }}</span>
                         @endif
-                        <button class="product-fav" title="{{ __('cart.add_to_wishlist') }}">
+                        <button
+                            type="button"
+                            wire:click="toggleWishlist('{{ $item->slug }}')"
+                            class="product-fav {{ $this->isWishlisted($item->slug) ? 'active' : '' }}"
+                            title="{{ __('cart.add_to_wishlist') }}"
+                        >
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                 <path d="M20.8 8.6c0-3.1-2.5-5.4-5.4-5.4-1.7 0-3.3.9-4.3 2.3-1-1.4-2.6-2.3-4.3-2.3-2.9 0-5.4 2.3-5.4 5.4 0 6 9.7 11.4 9.7 11.4s9.7-5.4 9.7-11.4z"/>
                             </svg>
                         </button>
-                        <img src="{{ $product['image'] }}" alt="{{ $product['name'] }}">
+                        @if($item->image_url)
+                            <img src="{{ $item->image_url }}" alt="{{ $item->name }}">
+                        @endif
                     </div>
                     <div class="product-info">
-                        <h4>{{ $product['name'] }}</h4>
-                        <div class="price">Rp {{ number_format($product['price'], 0, ',', '.') }}</div>
-                        <a href="/product/{{ $product['slug'] }}" class="product-view-btn">
+                        <span class="cat-label">{{ $item->category->name ?? '' }}</span>
+                        <h4>{{ $item->name }}</h4>
+                        <div class="price">Rp {{ number_format($item->price, 0, ',', '.') }}</div>
+                        <a href="/product/{{ $item->slug }}" class="product-view-btn">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/></svg>
                             {{ __('cart.view_product') }}
                         </a>

@@ -21,4 +21,7 @@ return [
     'logout_confirm_title' => 'Keluar dari Akun?',
     'logout_confirm_desc' => 'Apakah Anda yakin ingin keluar dari akun Anda? Semua item di keranjang belanja Anda akan tetap tersimpan.',
     'confirm_logout' => 'Ya, Keluar',
+    // Tambahkan 2 baris ini ke dalam array return di lang/id/profile.php:
+'no_default_address' => 'Belum ada alamat default.',
+'manage_address' => 'Kelola di halaman Address',
 ];

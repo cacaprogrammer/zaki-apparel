@@ -9,7 +9,6 @@ new class extends Component {
     public string $name = '';
     public string $email = '';
     public string $phone = '';
-    public string $address = '';
     public string $memberSince = '';
     public string $avatarInitial = '';
 
@@ -22,9 +21,33 @@ new class extends Component {
         $this->name = $user->name ?? 'Queenza Akleema';
         $this->email = $user->email ?? 'quincaa@email.com';
         $this->phone = $user->phone_number ?? '';
-        $this->address = $user->address ?? '';
         $this->memberSince = $user && $user->created_at ? $user->created_at->translatedFormat('F Y') : 'January 2025';
         $this->avatarInitial = strtoupper(substr(trim($this->name), 0, 1)) ?: 'U';
+    }
+
+    /**
+     * Alamat default sekarang SELALU diambil dari tabel `addresses` (lewat
+     * relasi User::defaultAddress()), bukan dari kolom `users.address` lagi.
+     * Ini satu-satunya tempat baca alamat default, sama seperti yang dipakai
+     * Checkout — jadi begitu diubah di halaman Address, di sini otomatis ikut.
+     */
+    public function getDefaultAddressTextProperty(): ?string
+    {
+        $default = Auth::user()->defaultAddress;
+
+        if (!$default) {
+            return null;
+        }
+
+        return trim($default->full_address . ', ' . $default->city . ' ' . $default->postal_code);
+    }
+
+    /**
+     * Jumlah notifikasi belum dibaca milik pengguna yang login (untuk lencana di sidebar).
+     */
+    public function getUnreadNotificationCountProperty(): int
+    {
+        return Auth::check() ? Auth::user()->unreadNotifications()->count() : 0;
     }
 
     public function toggleEdit(): void
@@ -39,7 +62,9 @@ new class extends Component {
             $user->name = $this->name;
             $user->email = $this->email;
             $user->phone_number = $this->phone;
-            $user->address = $this->address;
+            // Kolom `address` di tabel users sudah tidak dipakai lagi untuk
+            // menyimpan alamat pengiriman — alamat sekarang dikelola penuh
+            // lewat halaman Address (tabel `addresses`), jadi tidak disentuh di sini.
             $user->save();
         }
 
@@ -83,11 +108,14 @@ new class extends Component {
                 <a href="{{ route('chat') }}">
                     <svg viewBox="0 0 24 24"><path d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z"/></svg>
                     {{ __('profile.chat') }}
+                    <livewire:chat-unread />
                 </a>
                 <a href="{{ route('notifications') }}">
                     <svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 5-2 6-2 6h16s-2-1-2-6"/><path d="M10 19a2 2 0 0 0 4 0"/></svg>
                     {{ __('profile.notifications') }}
-                    <span class="nav-badge-count">5</span>
+                    @if($this->unreadNotificationCount > 0)
+                        <span class="nav-badge-count">{{ $this->unreadNotificationCount }}</span>
+                    @endif
                 </a>
 
                 <button type="button" class="logout" wire:click="$set('showLogoutModal', true)">
@@ -154,7 +182,12 @@ new class extends Component {
                     </div>
                     <div class="profile-info-card">
                         <label>{{ __('profile.default_address') }}</label>
-                        <div class="val">{{ $address }}</div>
+                        @if($this->defaultAddressText)
+                            <div class="val">{{ $this->defaultAddressText }}</div>
+                        @else
+                            <div class="val" style="color:var(--muted); font-weight:400;">{{ __('profile.no_default_address') }}</div>
+                        @endif
+                        <a href="{{ route('address') }}" class="profile-manage-address-link">{{ __('profile.manage_address') }}</a>
                     </div>
                 </div>
             @else
@@ -171,9 +204,17 @@ new class extends Component {
                         <label>{{ __('profile.phone_number') }}</label>
                         <input type="text" wire:model="phone">
                     </div>
+                    {{-- Alamat TIDAK diedit dari sini lagi — satu-satunya tempat kelola
+                         alamat (tambah/edit/hapus/pilih default) ada di halaman Address,
+                         supaya tidak ada 2 sumber data alamat yang bisa saling menimpa. --}}
                     <div class="profile-info-card">
                         <label>{{ __('profile.default_address') }}</label>
-                        <input type="text" wire:model="address">
+                        @if($this->defaultAddressText)
+                            <div class="val">{{ $this->defaultAddressText }}</div>
+                        @else
+                            <div class="val" style="color:var(--muted); font-weight:400;">{{ __('profile.no_default_address') }}</div>
+                        @endif
+                        <a href="{{ route('address') }}" class="profile-manage-address-link">{{ __('profile.manage_address') }}</a>
                     </div>
                 </div>
 

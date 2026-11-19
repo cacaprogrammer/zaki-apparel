@@ -1,193 +1,266 @@
 <?php
 
 use Livewire\Component;
+use Livewire\Attributes\Locked;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\RateLimiter;
+use App\Models\OrderItem;
+use App\Models\Review;
+use App\Models\ReviewLike;
+use App\Models\ReviewReply;
+use App\Notifications\ReviewReplyNotification;
 
 new class extends Component {
-    public string $activeTab = 'reviews';
+    #[Locked]
+    public int $productId = 0;
+
     public string $sortBy = 'newest';
+    public int $perPage = 5;
 
-    public int $reviewsCount = 123;
-    public float $ratingAvg = 4.8;
-    public int $ratingTotal = 132;
-
-    public array $ratingBreakdown = [
-        5 => 108,
-        4 => 17,
-        3 => 5,
-        2 => 1,
-        1 => 1,
-    ];
-
-    public array $reviews = [];
-
-    // Like state: menyimpan id review yang sudah di-like oleh user di sesi ini
-    public array $likedReviews = [];
-
-    // Reply state
-    public ?string $replyingTo = null;
+    public ?int $replyingTo = null;
     public string $replyText = '';
 
-    // New comment / review form
-    public string $newCommentText = '';
-    public int $newCommentRating = 5;
-
-    public function mount(): void
+    public function mount(int $productId): void
     {
-        // Dummy data — menggunakan ekstensi .png sesuai file kamu
-        $this->reviews = [
-            [
-                'id' => 'r1',
-                'name' => 'Jackson.graham',
-                'rating' => 5,
-                'date' => 'Yesterday',
-                'text' => 'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.',
-                'likes' => 43,
-                'avatar' => 'images/avatars/jackson.png',
-                'replies' => [],
-            ],
-            [
-                'id' => 'r2',
-                'name' => 'Deana.cortis',
-                'rating' => 5,
-                'date' => '5 days ago',
-                'text' => 'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.',
-                'likes' => 43,
-                'avatar' => 'images/avatars/deana.png',
-                'replies' => [],
-            ],
-            [
-                'id' => 'r3',
-                'name' => 'Akmalleca.young',
-                'rating' => 4,
-                'date' => '3 days ago',
-                'text' => 'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.',
-                'likes' => 43,
-                'avatar' => 'images/avatars/akmalleca.png',
-                'replies' => [],
-            ],
-            [
-                'id' => 'r4',
-                'name' => 'Caca.young',
-                'rating' => 5,
-                'date' => '4 days ago',
-                'text' => 'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.',
-                'likes' => 43,
-                'avatar' => 'images/avatars/caca.png',
-                'replies' => [],
-            ],
-        ];
-    }
-
-    public function setTab(string $tab): void
-    {
-        $this->activeTab = $tab;
+        $this->productId = $productId;
     }
 
     public function updatedSortBy(): void
     {
-        $this->reviews = match ($this->sortBy) {
-            'oldest'  => array_reverse($this->reviews),
-            'highest' => collect($this->reviews)->sortByDesc('rating')->values()->all(),
-            'lowest'  => collect($this->reviews)->sortBy('rating')->values()->all(),
-            default   => $this->reviews,
-        };
-    }
-
-    public function getBarPercent(int $count): float
-    {
-        return $this->ratingTotal > 0 ? round(($count / $this->ratingTotal) * 100, 1) : 0;
-    }
-
-    public function toggleLike(string $id): void
-    {
-        foreach ($this->reviews as &$review) {
-            if ($review['id'] === $id) {
-                if (in_array($id, $this->likedReviews, true)) {
-                    $this->likedReviews = array_values(array_diff($this->likedReviews, [$id]));
-                    $review['likes'] = max(0, $review['likes'] - 1);
-                } else {
-                    $this->likedReviews[] = $id;
-                    $review['likes']++;
-                }
-                break;
-            }
+        if (!in_array($this->sortBy, ['newest', 'oldest', 'highest', 'lowest'], true)) {
+            $this->sortBy = 'newest';
         }
-        unset($review);
+
+        $this->perPage = 5;
     }
 
-    public function openReply(string $id): void
+    public function loadMore(): void
     {
-        // Klik lagi pada review yang sama -> tutup form reply
-        $this->replyingTo = $this->replyingTo === $id ? null : $id;
-        $this->replyText = '';
+        $this->perPage += 5;
     }
 
-    public function submitReply(string $id): void
+    // Ulasan yang boleh tampil untuk produk ini.
+    protected function baseQuery()
     {
-        $text = trim($this->replyText);
-        if ($text === '') {
+        return Review::query()->visible()->where('product_id', $this->productId);
+    }
+
+    // Menyamarkan nama: huruf pertama, bintang di tengah, huruf terakhir.
+    public function maskName(?string $name): string
+    {
+        $name = trim((string) $name);
+
+        if ($name === '') {
+            return '***';
+        }
+
+        $length = mb_strlen($name);
+
+        if ($length <= 2) {
+            return mb_substr($name, 0, 1) . '*';
+        }
+
+        return mb_substr($name, 0, 1) . str_repeat('*', min($length - 2, 6)) . mb_substr($name, -1);
+    }
+
+    // Semua data yang dibutuhkan tampilan, diambil dari database.
+    public function reviewData(): array
+    {
+        $total = $this->baseQuery()->count();
+
+        $query = $this->baseQuery()
+            ->with([
+                'user:id,name',
+                'orderItem:id,color,size',
+                'replies' => fn ($q) => $q->with('user:id,name,role')->oldest(),
+            ])
+            ->withCount('likes');
+
+        match ($this->sortBy) {
+            'highest' => $query->orderByDesc('rating')->orderByDesc('created_at'),
+            'lowest' => $query->orderBy('rating')->orderByDesc('created_at'),
+            'oldest' => $query->orderBy('created_at'),
+            default => $query->orderByDesc('created_at'),
+        };
+
+        $reviews = $query->limit($this->perPage)->get();
+
+        // Ulasan mana saja yang sudah disukai pengguna yang sedang login.
+        $likedIds = Auth::check() && $reviews->isNotEmpty()
+            ? ReviewLike::where('user_id', Auth::id())
+                ->whereIn('review_id', $reviews->pluck('id'))
+                ->pluck('review_id')
+                ->all()
+            : [];
+
+        // Kalau pengguna punya barang produk ini yang sudah diterima dan belum diulas,
+        // beri tautan ke pesanan tempat ia bisa menulis ulasan.
+        $reviewableOrder = null;
+
+        if (Auth::check()) {
+            $reviewableItem = OrderItem::query()
+                ->where('product_id', $this->productId)
+                ->whereDoesntHave('review')
+                ->whereHas('order', fn ($q) => $q->where('user_id', Auth::id())->where('status', 'delivered'))
+                ->with('order:id,order_number')
+                ->first();
+
+            $reviewableOrder = $reviewableItem?->order?->order_number;
+        }
+
+        return [
+            'total' => $total,
+            'reviews' => $reviews,
+            'liked_ids' => $likedIds,
+            'reviewable_order' => $reviewableOrder,
+        ];
+    }
+
+    public function toggleLike(int $reviewId): void
+    {
+        if (!Auth::check()) {
+            $this->redirect(route('login'));
             return;
         }
 
-        foreach ($this->reviews as &$review) {
-            if ($review['id'] === $id) {
-                $review['replies'][] = [
-                    'name' => 'You',
-                    'text' => $text,
-                    'date' => 'Just now',
-                ];
-                break;
+        $key = 'review-like|' . Auth::id();
+
+        if (RateLimiter::tooManyAttempts($key, 30)) {
+            return;
+        }
+
+        RateLimiter::hit($key, 60);
+
+        $review = $this->baseQuery()->find($reviewId);
+
+        if (!$review) {
+            return;
+        }
+
+        $existing = ReviewLike::where('review_id', $review->id)
+            ->where('user_id', Auth::id())
+            ->first();
+
+        if ($existing) {
+            $existing->delete();
+            return;
+        }
+
+        ReviewLike::firstOrCreate([
+            'review_id' => $review->id,
+            'user_id' => Auth::id(),
+        ]);
+    }
+
+    public function openReply(int $reviewId): void
+    {
+        if (!Auth::check()) {
+            $this->redirect(route('login'));
+            return;
+        }
+
+        // Klik lagi pada ulasan yang sama menutup form balasan.
+        $this->replyingTo = $this->replyingTo === $reviewId ? null : $reviewId;
+        $this->replyText = '';
+        $this->resetErrorBag();
+    }
+
+    public function submitReply(int $reviewId): void
+    {
+        if (!Auth::check()) {
+            $this->redirect(route('login'));
+            return;
+        }
+
+        $this->validate([
+            'replyText' => 'required|string|max:300',
+        ], [
+            'replyText.required' => __('product.reply_required'),
+            'replyText.max' => __('product.reply_max'),
+        ]);
+
+        $review = $this->baseQuery()->find($reviewId);
+
+        if (!$review) {
+            $this->replyingTo = null;
+            return;
+        }
+
+        $key = 'review-reply|' . Auth::id();
+
+        if (RateLimiter::tooManyAttempts($key, 5)) {
+            $this->addError('replyText', __('product.reply_too_many', [
+                'seconds' => RateLimiter::availableIn($key),
+            ]));
+            return;
+        }
+
+        RateLimiter::hit($key, 60);
+
+        $reply = ReviewReply::create([
+            'review_id' => $review->id,
+            'user_id' => Auth::id(),
+            'body' => trim($this->replyText),
+        ]);
+
+        // Beri tahu pemilik ulasan, kecuali kalau yang membalas adalah dirinya sendiri.
+        // Kegagalan mengirim notifikasi tidak boleh menggagalkan balasan.
+        if ((int) $review->user_id !== (int) Auth::id()) {
+            try {
+                $reply->setRelation('review', $review);
+                $reply->setRelation('user', Auth::user());
+                $review->user?->notify(new ReviewReplyNotification($reply));
+            } catch (\Throwable $e) {
+                report($e);
             }
         }
-        unset($review);
 
         $this->replyText = '';
         $this->replyingTo = null;
     }
 
-    public function submitComment(): void
+    // Penulis hanya bisa menghapus balasannya sendiri.
+    public function deleteReply(int $replyId): void
     {
-        $text = trim($this->newCommentText);
-        if ($text === '') {
+        if (!Auth::check()) {
             return;
         }
 
-        $newReview = [
-            'id' => uniqid('r_'),
-            'name' => 'You',
-            'rating' => $this->newCommentRating,
-            'date' => 'Just now',
-            'text' => $text,
-            'likes' => 0,
-            'avatar' => '',
-            'replies' => [],
-        ];
-
-        array_unshift($this->reviews, $newReview);
-        $this->reviewsCount++;
-        $this->newCommentText = '';
-        $this->newCommentRating = 5;
+        ReviewReply::where('id', $replyId)
+            ->where('user_id', Auth::id())
+            ->whereHas('review', fn ($q) => $q->where('product_id', $this->productId))
+            ->delete();
     }
 };
 ?>
 
+@php
+    $data = $this->reviewData();
+    $reviews = $data['reviews'];
+    $likedIds = $data['liked_ids'];
+@endphp
+
 <div class="reviews-wrap">
     <div class="reviews-tabs">
-        <button class="tab-btn {{ $activeTab === 'description' ? 'active' : '' }}" wire:click="setTab('description')">
-            {{ __('product.tab_description') }}
-        </button>
-        <button class="tab-btn {{ $activeTab === 'reviews' ? 'active' : '' }}" wire:click="setTab('reviews')">
-            {{ __('product.tab_reviews') }} ({{ $reviewsCount }})
-        </button>
-        <button class="tab-btn {{ $activeTab === 'discussion' ? 'active' : '' }}" wire:click="setTab('discussion')">
-            {{ __('product.tab_discussion') }}
+        <button class="tab-btn active">
+            {{ __('product.tab_reviews') }} ({{ $data['total'] }})
         </button>
     </div>
 
-    @if($activeTab === 'reviews')
-        <div class="reviews-body">
-            <div class="reviews-list-col">
+    <div class="reviews-body">
+        <div class="reviews-list-col">
 
+            {{-- Catatan: ulasan hanya dari pembeli --}}
+            <div class="review-note">
+                @if($data['reviewable_order'])
+                    {{ __('product.review_now_note') }}
+                    <a href="{{ route('order.detail', ['orderId' => $data['reviewable_order']]) }}">{{ __('product.review_now_link') }}</a>
+                @else
+                    {{ __('product.reviews_note') }}
+                @endif
+            </div>
+
+            @if($data['total'] > 0)
                 <div class="reviews-sort-row">
                     <select wire:model.live="sortBy" class="sort-select">
                         <option value="newest">{{ __('product.sort_newest') }}</option>
@@ -196,105 +269,105 @@ new class extends Component {
                         <option value="lowest">{{ __('product.sort_lowest') }}</option>
                     </select>
                 </div>
+            @else
+                <div class="reviews-empty">{{ __('product.no_reviews') }}</div>
+            @endif
 
-                {{-- FORM TAMBAH KOMENTAR / REVIEW BARU --}}
-                <div class="write-review-box">
-                    <div class="write-review-head">
-                        <span class="label">{{ __('product.write_review') }}</span>
-                        <div class="write-review-stars">
-                            @for($i = 1; $i <= 5; $i++)
-                                <span class="star-select {{ $i <= $newCommentRating ? 'active' : '' }}" wire:click="$set('newCommentRating', {{ $i }})">★</span>
-                            @endfor
+            @foreach($reviews as $review)
+                <div class="review-card" wire:key="review-{{ $review->id }}">
+                    <div class="review-avatar">{{ mb_strtoupper(mb_substr(trim($review->user->name ?? '?'), 0, 1)) }}</div>
+                    <div class="review-content">
+                        <div class="review-top-row">
+                            <span class="review-name">{{ $this->maskName($review->user->name ?? null) }}</span>
+                            <span class="review-date">{{ $review->created_at->locale(app()->getLocale())->diffForHumans() }}</span>
                         </div>
-                    </div>
-                    <textarea
-                        wire:model="newCommentText"
-                        class="write-review-input"
-                        rows="3"
-                        placeholder="{{ __('product.write_review_placeholder') }}"
-                    ></textarea>
-                    <button class="btn-submit-review" wire:click="submitComment">{{ __('product.submit_review') }}</button>
-                </div>
+                        <div class="review-stars">{{ str_repeat('★', $review->rating) }}{{ str_repeat('☆', 5 - $review->rating) }}</div>
 
-                @foreach($reviews as $review)
-                    <div class="review-card">
-                        <img 
-                            class="review-avatar" 
-                            src="{{ $review['avatar'] ? asset($review['avatar']) : 'https://ui-avatars.com/api/?name=' . urlencode($review['name']) . '&background=E5E5E5&color=1B1B22' }}" 
-                            alt="{{ $review['name'] }}"
-                            onerror="this.onerror=null; this.src='https://ui-avatars.com/api/?name={{ urlencode($review['name']) }}&background=E5E5E5&color=1B1B22';"
-                        >
-                        <div class="review-content">
-                            <div class="review-top-row">
-                                <span class="review-name">{{ $review['name'] }}</span>
-                                <span class="review-date">{{ $review['date'] }}</span>
+                        @if($review->orderItem && ($review->orderItem->color || $review->orderItem->size))
+                            <div class="review-variant">
+                                {{ __('order-detail.color') }}: {{ $review->orderItem->color }} · {{ __('order-detail.size') }}: {{ $review->orderItem->size }}
                             </div>
-                            <div class="review-stars">{{ str_repeat('★', $review['rating']) }}{{ str_repeat('☆', 5 - $review['rating']) }}</div>
-                            <p class="review-text">{{ $review['text'] }}</p>
-                            <div class="review-actions">
-                                <button
-                                    class="review-like {{ in_array($review['id'], $likedReviews, true) ? 'active' : '' }}"
-                                    wire:click="toggleLike('{{ $review['id'] }}')"
-                                >
-                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                        <path d="M7 10v12"/>
-                                        <path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/>
-                                    </svg>
-                                    {{ $review['likes'] }}
-                                </button>
-                                <button class="review-reply" wire:click="openReply('{{ $review['id'] }}')">
-                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                        <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>
-                                    </svg>
-                                    {{ __('product.reply') }}
-                                </button>
-                            </div>
+                        @endif
 
-                            {{-- FORM BALAS REVIEW --}}
-                            @if($replyingTo === $review['id'])
-                                <div class="reply-form">
-                                    <textarea
-                                        wire:model="replyText"
-                                        rows="2"
-                                        placeholder="{{ __('product.reply_placeholder') }}"
-                                    ></textarea>
-                                    <div class="reply-form-actions">
-                                        <button class="btn-cancel-reply" wire:click="openReply('{{ $review['id'] }}')">
-                                            {{ __('product.cancel') }}
-                                        </button>
-                                        <button class="btn-submit-reply" wire:click="submitReply('{{ $review['id'] }}')">
-                                            {{ __('product.send') }}
-                                        </button>
-                                    </div>
+                        @if($review->comment)
+                            <p class="review-text">{{ $review->comment }}</p>
+                        @endif
+
+                        <div class="review-actions">
+                            <button
+                                type="button"
+                                class="review-like {{ in_array($review->id, $likedIds, true) ? 'active' : '' }}"
+                                wire:click="toggleLike({{ $review->id }})"
+                            >
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M7 10v12"/>
+                                    <path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/>
+                                </svg>
+                                {{ $review->likes_count }}
+                            </button>
+                            <button type="button" class="review-reply" wire:click="openReply({{ $review->id }})">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>
+                                </svg>
+                                {{ __('product.reply') }}@if($review->replies->count() > 0) ({{ $review->replies->count() }})@endif
+                            </button>
+                        </div>
+
+                        {{-- FORM BALAS ULASAN --}}
+                        @if($replyingTo === $review->id)
+                            <div class="reply-form">
+                                <textarea
+                                    wire:model="replyText"
+                                    rows="2"
+                                    maxlength="300"
+                                    placeholder="{{ __('product.reply_placeholder') }}"
+                                ></textarea>
+                                @error('replyText') <div class="reply-error">{{ $message }}</div> @enderror
+                                <div class="reply-form-actions">
+                                    <button type="button" class="btn-cancel-reply" wire:click="openReply({{ $review->id }})">
+                                        {{ __('product.cancel') }}
+                                    </button>
+                                    <button type="button" class="btn-submit-reply" wire:click="submitReply({{ $review->id }})">
+                                        {{ __('product.send') }}
+                                    </button>
                                 </div>
-                            @endif
+                            </div>
+                        @endif
 
-                            {{-- DAFTAR BALASAN --}}
-                            @if(!empty($review['replies']))
-                                <div class="review-replies">
-                                    @foreach($review['replies'] as $reply)
-                                        <div class="reply-item">
-                                            <div class="reply-top-row">
-                                                <span class="reply-name">{{ $reply['name'] }}</span>
-                                                <span class="reply-date">{{ $reply['date'] }}</span>
-                                            </div>
-                                            <p class="reply-text">{{ $reply['text'] }}</p>
+                        {{-- DAFTAR BALASAN --}}
+                        @if($review->replies->isNotEmpty())
+                            <div class="review-replies">
+                                @foreach($review->replies as $reply)
+                                    @php $isSeller = $reply->user?->isAdmin(); @endphp
+                                    <div class="reply-item" wire:key="reply-{{ $reply->id }}">
+                                        <div class="reply-top-row">
+                                            <span class="reply-name">
+                                                {{ $isSeller ? 'Zaki Apparel' : $this->maskName($reply->user->name ?? null) }}
+                                                @if($isSeller)
+                                                    <span class="reply-badge">{{ __('product.seller') }}</span>
+                                                @endif
+                                            </span>
+                                            <span class="reply-date">{{ $reply->created_at->locale(app()->getLocale())->diffForHumans() }}</span>
                                         </div>
-                                    @endforeach
-                                </div>
-                            @endif
-                        </div>
+                                        <p class="reply-text">{{ $reply->body }}</p>
+                                        @if(auth()->id() === $reply->user_id)
+                                            <button type="button" class="reply-delete"
+                                                    wire:click="deleteReply({{ $reply->id }})"
+                                                    wire:confirm="{{ __('product.delete_reply_confirm') }}">
+                                                {{ __('product.delete') }}
+                                            </button>
+                                        @endif
+                                    </div>
+                                @endforeach
+                            </div>
+                        @endif
                     </div>
-                @endforeach
-            </div>
+                </div>
+            @endforeach
+
+            @if($data['total'] > $perPage)
+                <button type="button" class="btn-load-more" wire:click="loadMore">{{ __('product.load_more') }}</button>
+            @endif
         </div>
-    @elseif($activeTab === 'description')
-        <div class="tab-plain-panel">
-            <p>{{ __('product.description_placeholder') }}</p>
-        </div>
-    @else
-        <div class="tab-plain-panel">
-            <p>{{ __('product.discussion_placeholder') }}</p>
-        </div>
-    @endif
+    </div>
 </div>

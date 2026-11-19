@@ -1,7 +1,16 @@
 <?php
 
 use Livewire\Component;
+use Livewire\Attributes\Locked;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
+use App\Models\Order;
+use App\Models\OrderItem;
+use App\Models\Product;
+use App\Models\Address;
+use App\Models\Promo;
 
 new class extends Component {
     public array $checkoutItems = [];
@@ -22,12 +31,21 @@ new class extends Component {
     public string $newPostalCode = '';
 
     public string $shippingMethod = 'regular';
-    public string $paymentMethod = 'card';
 
     public string $promoCode = '';
 
+    // Promo yang sedang dipakai. [Locked] supaya tidak bisa diubah dari browser;
+    // satu-satunya jalan memasang promo adalah lewat applyPromo() yang divalidasi server.
+    #[Locked]
+    public ?int $appliedPromoId = null;
+    #[Locked]
+    public ?string $appliedPromoCode = null;
+    public ?string $promoMessage = null;
+    public ?string $promoError = null;
+
     public bool $showSuccessModal = false;
     public string $orderId = '';
+    public ?int $pendingOrderId = null;
     public ?string $formError = null;
 
     public function mount(): void
@@ -49,24 +67,28 @@ new class extends Component {
         $this->email = $user->email ?? '';
         $this->phone = $user->phone_number ?? '';
 
-        // Auto-isi alamat default dari Profile (kolom 'address' di tabel users), kalau ada
-        if ($user && !empty($user->address)) {
-            $this->addresses = [
-                [
-                    'id' => 1,
-                    'name' => $user->name,
-                    'phone' => $user->phone_number ?? '-',
-                    'full_address' => $user->address,
-                    'city' => '',
-                    'postal_code' => '',
-                ],
-            ];
-            $this->selectedAddressId = 1;
+        // Ambil alamat dari tabel `addresses` (yang sama dipakai halaman Address),
+        // urutkan supaya alamat default (kalau ada) muncul dulu & langsung terpilih.
+        $this->addresses = $user->addresses()
+            ->orderByDesc('is_default')
+            ->orderByDesc('id')
+            ->get()
+            ->map(fn($a) => [
+                'id' => $a->id,
+                'name' => $a->name,
+                'phone' => $a->phone,
+                'full_address' => $a->full_address,
+                'city' => $a->city,
+                'postal_code' => $a->postal_code,
+            ])
+            ->toArray();
+
+        if (count($this->addresses) > 0) {
+            // Baris pertama sudah pasti alamat default (karena orderByDesc('is_default') di atas),
+            // atau alamat terbaru kalau belum ada satupun yang di-set default.
+            $this->selectedAddressId = $this->addresses[0]['id'];
         } else {
-            // Belum ada alamat tersimpan di Profile — biarkan kosong,
-            // user wajib klik "Add New Address" buat isi alamat pengiriman.
-            $this->addresses = [];
-            $this->selectedAddressId = null;
+            // Belum ada alamat tersimpan sama sekali — user wajib isi lewat "Add New Address".
             $this->showAddressForm = true;
         }
     }
@@ -116,35 +138,49 @@ new class extends Component {
             return;
         }
 
+        $data = [
+            'name' => $this->newName,
+            'phone' => $this->newPhone,
+            'full_address' => $this->newFullAddress,
+            'city' => $this->newCity,
+            'postal_code' => $this->newPostalCode,
+        ];
+
         if ($this->editingAddressId !== null) {
-            foreach ($this->addresses as $i => $address) {
-                if ($address['id'] === $this->editingAddressId) {
-                    $this->addresses[$i] = [
-                        'id' => $this->editingAddressId,
-                        'name' => $this->newName,
-                        'phone' => $this->newPhone,
-                        'full_address' => $this->newFullAddress,
-                        'city' => $this->newCity,
-                        'postal_code' => $this->newPostalCode,
-                    ];
-                    break;
-                }
-            }
+            Address::where('id', $this->editingAddressId)
+                ->where('user_id', Auth::id())
+                ->update($data);
+
             $this->selectedAddressId = $this->editingAddressId;
         } else {
-            $newId = count($this->addresses) + 1;
+            // Kalau ini alamat pertama user, otomatis jadi default.
+            $isFirstAddress = Auth::user()->addresses()->doesntExist();
 
-            $this->addresses[] = [
-                'id' => $newId,
-                'name' => $this->newName,
-                'phone' => $this->newPhone,
-                'full_address' => $this->newFullAddress,
-                'city' => $this->newCity,
-                'postal_code' => $this->newPostalCode,
-            ];
+            $newAddress = Address::create([
+                ...$data,
+                'user_id' => Auth::id(),
+                'label' => 'Home',
+                'is_default' => $isFirstAddress,
+            ]);
 
-            $this->selectedAddressId = $newId;
+            $this->selectedAddressId = $newAddress->id;
         }
+
+        // Refresh daftar alamat dari database (bukan cuma push ke array lokal),
+        // biar konsisten dengan yang tersimpan & kelihatan juga di halaman Address.
+        $this->addresses = Auth::user()->addresses()
+            ->orderByDesc('is_default')
+            ->orderByDesc('id')
+            ->get()
+            ->map(fn($a) => [
+                'id' => $a->id,
+                'name' => $a->name,
+                'phone' => $a->phone,
+                'full_address' => $a->full_address,
+                'city' => $a->city,
+                'postal_code' => $a->postal_code,
+            ])
+            ->toArray();
 
         $this->showAddressForm = false;
         $this->editingAddressId = null;
@@ -161,44 +197,343 @@ new class extends Component {
         $this->shippingMethod = $method;
     }
 
-    public function selectPayment(string $method): void
+    // ---- PROMO ----
+
+    /**
+     * Daftar promo yang ditampilkan ke pembeli: hanya yang sedang bisa dipakai
+     * (aktif, sudah mulai, belum berakhir, kuota masih ada). Promo baru dari
+     * admin otomatis muncul di sini. Maksimal 5 yang terbaru.
+     */
+    public function getAvailablePromosProperty()
     {
-        $this->paymentMethod = $method;
+        return Promo::query()
+            ->where('is_active', true)
+            ->where(fn($q) => $q->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
+            ->where(fn($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>=', now()))
+            ->where(fn($q) => $q->whereNull('usage_limit')->orWhereColumn('used_count', '<', 'usage_limit'))
+            ->orderByDesc('id')
+            ->limit(5)
+            ->get();
     }
+
+    /**
+     * Tombol "Pakai" di daftar promo: isi kodenya lalu lewat jalur validasi
+     * yang sama dengan tombol Apply, jadi aturannya tidak bisa dilewati.
+     */
+    public function usePromo(int $promoId): void
+    {
+        $promo = Promo::find($promoId);
+
+        if (!$promo) {
+            return;
+        }
+
+        $this->promoCode = $promo->code;
+        $this->applyPromo();
+    }
+
+    public function applyPromo(): void
+    {
+        $this->promoError = null;
+        $this->promoMessage = null;
+
+        $code = strtoupper(trim($this->promoCode));
+
+        if ($code === '') {
+            $this->promoError = __('checkout-promo.err_empty');
+            return;
+        }
+
+        // Batasi percobaan supaya kode tidak bisa ditebak dengan coba-coba.
+        $key = 'promo|' . Auth::id();
+
+        if (RateLimiter::tooManyAttempts($key, 10)) {
+            $this->promoError = __('checkout-promo.err_too_many', [
+                'seconds' => RateLimiter::availableIn($key),
+            ]);
+            return;
+        }
+
+        RateLimiter::hit($key, 60);
+
+        $promo = Promo::findByCode($code);
+
+        if (!$promo) {
+            $this->clearPromo();
+            $this->promoError = __('checkout-promo.err_not_found');
+            return;
+        }
+
+        $error = $promo->validationError($this->subtotal);
+
+        if ($error !== null) {
+            $this->clearPromo();
+            $this->promoError = __('checkout-promo.err_' . $error, [
+                'min' => number_format($promo->min_purchase, 0, ',', '.'),
+            ]);
+            return;
+        }
+
+        $this->appliedPromoId = $promo->id;
+        $this->appliedPromoCode = $promo->code;
+        $this->promoCode = $promo->code;
+        $this->promoMessage = __('checkout-promo.applied', ['code' => $promo->code]);
+    }
+
+    public function removePromo(): void
+    {
+        $this->clearPromo();
+        $this->promoCode = '';
+        $this->promoError = null;
+        $this->promoMessage = null;
+    }
+
+    protected function clearPromo(): void
+    {
+        $this->appliedPromoId = null;
+        $this->appliedPromoCode = null;
+    }
+
+    /**
+     * Kuota yang terlihat "habis" hanya karena dipegang order pending milik
+     * pembeli ini sendiri (mis. popup Snap sempat ditutup) tidak boleh
+     * membuat promonya dianggap tidak berlaku.
+     */
+    protected function holdsPromoQuota(Promo $promo): bool
+    {
+        return $this->pendingOrderId
+            && Order::where('id', $this->pendingOrderId)
+                ->where('user_id', Auth::id())
+                ->where('status', 'pending')
+                ->where('promo_id', $promo->id)
+                ->exists();
+    }
+
+    /**
+     * Promo yang sedang terpasang, hanya kalau masih berlaku untuk subtotal saat ini.
+     */
+    protected function currentPromo(): ?Promo
+    {
+        if (!$this->appliedPromoId) {
+            return null;
+        }
+
+        $promo = Promo::find($this->appliedPromoId);
+
+        if (!$promo) {
+            return null;
+        }
+
+        $error = $promo->validationError($this->subtotal);
+
+        if ($error === 'quota_full' && $this->holdsPromoQuota($promo)) {
+            $error = null;
+        }
+
+        return $error === null ? $promo : null;
+    }
+
+    // ---- ORDER ----
 
     public function placeOrder(): void
     {
+        $this->formError = null;
+        $this->promoError = null;
+
         if (trim($this->email) === '' || trim($this->phone) === '' || $this->selectedAddressId === null) {
             return;
         }
 
-        $checkoutIds = array_column($this->checkoutItems, 'id');
-        $cart = session('cart', []);
-        $cart = array_values(array_filter($cart, fn($item) => !in_array($item['id'], $checkoutIds)));
+        // Promo sudah terpasang tapi tidak berlaku lagi (mis. dinonaktifkan admin
+        // atau kuotanya habis): lepas promonya dan beri tahu pembeli, jangan diam-diam
+        // membuat order dengan total yang berbeda dari yang terlihat di layar.
+        if ($this->appliedPromoId && !$this->currentPromo()) {
+            $this->clearPromo();
+            $this->promoMessage = null;
+            $this->promoError = __('checkout-promo.err_no_longer_valid');
+            return;
+        }
 
-        $this->orderId = '#ZA-' . random_int(10000, 99999);
+        // Kalau tombol Checkout diklik lagi (mis. popup Snap sempat ditutup),
+        // pakai ulang order pending yang sama supaya tidak terbentuk order ganda.
+        if ($this->pendingOrderId) {
+            $pending = Order::where('id', $this->pendingOrderId)
+                ->where('user_id', Auth::id())
+                ->where('status', 'pending')
+                ->where('payment_status', 'unpaid')
+                ->first();
+
+            if (
+                $pending
+                && $pending->snap_token
+                && (int) $pending->total === $this->total
+                && (int) $pending->promo_id === (int) $this->appliedPromoId
+            ) {
+                $this->dispatch('snap-pay', token: $pending->snap_token, orderNumber: $pending->order_number);
+                return;
+            }
+
+            // Total/promo berubah (mis. ganti metode pengiriman): order lama dibatalkan
+            // (kuota promonya dikembalikan), lalu buat yang baru.
+            if ($pending) {
+                $pending->update(['status' => 'cancelled', 'cancelled_at' => now()]);
+                $pending->releasePromoQuota();
+            }
+        }
 
         $selectedAddress = collect($this->addresses)->firstWhere('id', $this->selectedAddressId);
 
-        session(['last_order_' . ltrim($this->orderId, '#') => [
-            'items' => $this->checkoutItems,
-            'address' => $selectedAddress,
-            'shipping_method' => $this->shippingMethod,
-            'payment_method' => $this->paymentMethod,
-            'subtotal' => $this->subtotal,
-            'shipping_cost' => $this->shippingCost,
-            'tax' => $this->tax,
-            'total' => $this->total,
-            'placed_at' => now()->toDateTimeString(),
-            'status' => 'processing',
-        ]]);
+        $order = DB::transaction(function () use ($selectedAddress) {
+            $promo = null;
+            $discount = 0;
 
+            if ($this->appliedPromoId) {
+                // Kunci baris promo supaya dua pembeli tidak bisa memakai kuota terakhir bersamaan.
+                $promo = Promo::whereKey($this->appliedPromoId)->lockForUpdate()->first();
+
+                if (!$promo || $promo->validationError($this->subtotal) !== null) {
+                    return null;
+                }
+
+                $discount = $promo->discountFor($this->subtotal);
+                $promo->increment('used_count');
+            }
+
+            $total = $this->subtotal + $this->shippingCost + $this->tax - $discount;
+
+            do {
+                $orderNumber = 'ZA-' . random_int(10000, 99999);
+            } while (Order::where('order_number', $orderNumber)->exists());
+
+            $order = Order::create([
+                'user_id' => Auth::id(),
+                'order_number' => $orderNumber,
+                'status' => 'pending',
+                'payment_status' => 'unpaid',
+                'subtotal' => $this->subtotal,
+                'shipping_cost' => $this->shippingCost,
+                'tax' => $this->tax,
+                'discount' => $discount,
+                'promo_id' => $promo?->id,
+                'promo_code' => $promo?->code,
+                'total' => $total,
+                'shipping_method' => $this->shippingMethod,
+                'payment_method' => null, // diisi webhook setelah user memilih metode di Snap
+                'shipping_name' => $selectedAddress['name'] ?? null,
+                'shipping_phone' => $selectedAddress['phone'] ?? null,
+                'shipping_address' => trim(
+                    ($selectedAddress['full_address'] ?? '') . ', ' .
+                    trim(($selectedAddress['city'] ?? '') . ' ' . ($selectedAddress['postal_code'] ?? ''))
+                ),
+            ]);
+
+            // Ambil semua product_id asli sekaligus lewat slug (satu query,
+            // bukan query per item), lalu petakan slug => id.
+            $slugs = array_column($this->checkoutItems, 'slug');
+            $productIdsBySlug = Product::whereIn('slug', $slugs)
+                ->pluck('id', 'slug');
+
+            foreach ($this->checkoutItems as $item) {
+                OrderItem::create([
+                    'order_id' => $order->id,
+                    // 'id' di cart cuma uniqid() (ID unik baris cart), BUKAN id
+                    // produk asli — jadi product_id yang benar dicari lewat slug.
+                    // Kalau produknya sudah dihapus dari database, null di sini
+                    // aman: nama/warna/ukuran/harga/gambar tetap tersimpan penuh
+                    // sebagai snapshot di kolom lain, jadi order lama tidak rusak.
+                    'product_id' => $productIdsBySlug[$item['slug']] ?? null,
+                    'name' => $item['name'],
+                    'color' => $item['color'] ?? null,
+                    'size' => $item['size'] ?? null,
+                    'price' => $item['price'],
+                    'qty' => $item['qty'],
+                    'image' => $item['image'] ?? null,
+                ]);
+            }
+
+            return $order;
+        });
+
+        // Promo ternyata sudah tidak berlaku tepat saat checkout: tidak ada order yang dibuat.
+        if (!$order) {
+            $this->clearPromo();
+            $this->promoMessage = null;
+            $this->promoError = __('checkout-promo.err_no_longer_valid');
+            return;
+        }
+
+        try {
+            $snapToken = $this->createSnapToken($order);
+        } catch (\Throwable $e) {
+            report($e);
+            $order->update(['status' => 'cancelled', 'cancelled_at' => now()]);
+            $order->releasePromoQuota();
+            $this->formError = __('checkout.payment_init_failed');
+            return;
+        }
+
+        $order->update(['snap_token' => $snapToken]);
+        $this->pendingOrderId = $order->id;
+
+        // [FIX] Keranjang dikosongkan begitu order berhasil dibuat & token siap —
+        // bukan menunggu redirect balik dari Snap, karena popup Snap sekarang
+        // langsung mengarahkan ke beranda setelah bayar (lihat script snap-pay
+        // di bawah), sehingga logic lama di sini tidak akan pernah tereksekusi.
+        $checkoutIds = array_column($this->checkoutItems, 'id');
+        $cart = session('cart', []);
+        $cart = array_values(array_filter($cart, fn($item) => !in_array($item['id'], $checkoutIds)));
         session(['cart' => $cart]);
         session()->forget('checkout_selected');
-
         $this->dispatch('cart-updated', count: count($cart));
 
-        $this->showSuccessModal = true;
+        $this->dispatch('snap-pay', token: $snapToken, orderNumber: $order->order_number);
+    }
+
+    private function createSnapToken(Order $order): string
+    {
+        \Midtrans\Config::$serverKey = config('midtrans.server_key');
+        \Midtrans\Config::$isProduction = (bool) config('midtrans.is_production');
+        \Midtrans\Config::$isSanitized = (bool) config('midtrans.is_sanitized');
+        \Midtrans\Config::$is3ds = (bool) config('midtrans.is_3ds');
+
+        $items = array_map(fn ($item) => [
+            'id' => Str::limit($item['slug'], 50, ''),
+            'price' => (int) $item['price'],
+            'quantity' => (int) $item['qty'],
+            'name' => Str::limit($item['name'], 50, ''),
+        ], $this->checkoutItems);
+
+        if ($order->shipping_cost > 0) {
+            $items[] = ['id' => 'SHIPPING', 'price' => (int) $order->shipping_cost, 'quantity' => 1, 'name' => __('checkout.shipping')];
+        }
+
+        if ($order->tax > 0) {
+            $items[] = ['id' => 'TAX', 'price' => (int) $order->tax, 'quantity' => 1, 'name' => __('checkout.estimated_taxes')];
+        }
+
+        // Midtrans mewajibkan jumlah item_details sama dengan gross_amount,
+        // jadi potongan promo dikirim sebagai item berharga negatif.
+        if ($order->discount > 0) {
+            $items[] = [
+                'id' => 'DISCOUNT',
+                'price' => -((int) $order->discount),
+                'quantity' => 1,
+                'name' => Str::limit(__('checkout-promo.promo_item', ['code' => $order->promo_code]), 50, ''),
+            ];
+        }
+
+        return \Midtrans\Snap::getSnapToken([
+            'transaction_details' => [
+                'order_id' => $order->order_number,
+                'gross_amount' => (int) $order->total,
+            ],
+            'item_details' => $items,
+            'customer_details' => [
+                'first_name' => $order->shipping_name,
+                'email' => $this->email,
+                'phone' => $order->shipping_phone,
+            ],
+        ]);
     }
 
     public function backToHome(): void
@@ -226,9 +561,16 @@ new class extends Component {
         return count($this->checkoutItems) > 0 ? 10000 : 0;
     }
 
+    public function getDiscountProperty(): int
+    {
+        $promo = $this->currentPromo();
+
+        return $promo ? $promo->discountFor($this->subtotal) : 0;
+    }
+
     public function getTotalProperty(): int
     {
-        return $this->subtotal + $this->shippingCost + $this->tax;
+        return $this->subtotal + $this->shippingCost + $this->tax - $this->discount;
     }
 };
 ?>
@@ -341,29 +683,24 @@ new class extends Component {
             </div>
 
             {{-- PAYMENT --}}
+            {{-- [FIX] Grid pilihan metode pembayaran lama dihapus — Midtrans Snap
+                 sudah menyediakan semua pilihan metode (kartu, VA, e-wallet,
+                 QRIS, dll) di popup-nya sendiri. Kartu ini sekarang hanya
+                 menampilkan info singkat, bukan pilihan yang bisa diklik. --}}
             <div class="checkout-card">
                 <h3>{{ __('checkout.payment') }}</h3>
                 <div class="payment-note">
                     <svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg>
-                    {{ __('checkout.payment_note') }}
+                    {{ __('checkout.payment_methods_note') }}
                 </div>
 
-                <div class="payment-grid">
-                    @foreach([
-                        'card' => ['label' => __('checkout.credit_debit_card'), 'icon' => '<rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/>'],
-                        'bank_transfer' => ['label' => __('checkout.bank_transfer'), 'icon' => '<path d="M3 10h18M5 10v9M9 10v9M15 10v9M19 10v9M2 10l10-6 10 6M3 19h18"/>'],
-                        'qris' => ['label' => __('checkout.qris'), 'icon' => '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>'],
-                        'gopay' => ['label' => __('checkout.gopay'), 'icon' => '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/>'],
-                        'ovo' => ['label' => __('checkout.ovo'), 'icon' => '<circle cx="12" cy="12" r="9"/>'],
-                        'shopeepay' => ['label' => __('checkout.shopeepay'), 'icon' => '<path d="M6 2 3 7v13a1 1 0 001 1h16a1 1 0 001-1V7l-3-5z"/><path d="M3 7h18"/>'],
-                    ] as $key => $method)
-                        <div class="payment-option {{ $paymentMethod === $key ? 'active' : '' }}" wire:click="selectPayment('{{ $key }}')">
-                            <div class="payment-option-icon">
-                                <svg viewBox="0 0 24 24">{!! $method['icon'] !!}</svg>
-                            </div>
-                            <span>{{ $method['label'] }}</span>
-                        </div>
-                    @endforeach
+                <div class="payment-icons-preview">
+                    <span>{{ __('checkout.credit_debit_card') }}</span>
+                    <span>{{ __('checkout.bank_transfer') }}</span>
+                    <span>{{ __('checkout.qris') }}</span>
+                    <span>{{ __('checkout.gopay') }}</span>
+                    <span>{{ __('checkout.shopeepay') }}</span>
+                    <span>{{ __('checkout.and_more') }}</span>
                 </div>
             </div>
 
@@ -389,10 +726,72 @@ new class extends Component {
                 <span class="value">Rp {{ number_format($this->tax, 0, ',', '.') }}</span>
             </div>
 
+            {{-- Baris Diskon: hanya tampil kalau ada promo yang berlaku --}}
+            @if($this->discount > 0)
+                <div class="summary-row">
+                    <span class="label">{{ __('checkout-promo.discount') }} ({{ $appliedPromoCode }})</span>
+                    <span class="value">- Rp {{ number_format($this->discount, 0, ',', '.') }}</span>
+                </div>
+            @endif
+
             <div class="promo-row">
-                <input type="text" wire:model="promoCode" placeholder="{{ __('checkout.promo_placeholder') }}">
-                <button type="button">{{ __('checkout.apply') }}</button>
+                <input type="text" wire:model="promoCode" wire:keydown.enter="applyPromo" placeholder="{{ __('checkout.promo_placeholder') }}" @disabled($appliedPromoId)>
+                @if($appliedPromoId)
+                    <button type="button" wire:click="removePromo">{{ __('checkout-promo.remove') }}</button>
+                @else
+                    <button type="button" wire:click="applyPromo">{{ __('checkout.apply') }}</button>
+                @endif
             </div>
+
+            @if($promoError)
+                <div class="form-error" style="margin:8px 0 4px;">{{ $promoError }}</div>
+            @endif
+            @if($promoMessage && $appliedPromoId)
+                <div style="font-size:11.5px; font-weight:600; color:#2F6B3E; margin:8px 0 4px;">{{ $promoMessage }}</div>
+            @endif
+
+            {{-- DAFTAR PROMO: setiap promo aktif dari admin otomatis tampil di sini --}}
+            @php $availablePromos = $this->availablePromos; @endphp
+            @if($availablePromos->isNotEmpty())
+                <div class="promo-list">
+                    <div class="promo-list-title">{{ __('checkout-promo.available_title') }}</div>
+
+                    @foreach($availablePromos as $p)
+                        @php
+                            $eligible = $this->subtotal >= $p->min_purchase;
+                            $isApplied = $appliedPromoId === $p->id;
+                            $valueLabel = $p->type === 'percent'
+                                ? $p->value . '%'
+                                : 'Rp ' . number_format($p->value, 0, ',', '.');
+                        @endphp
+                        <div class="promo-item {{ $isApplied ? 'applied' : '' }} {{ $eligible ? '' : 'locked' }}" wire:key="promo-opt-{{ $p->id }}">
+                            <div class="promo-item-body">
+                                <div class="promo-item-code">{{ $p->code }}</div>
+                                <div class="promo-item-desc">
+                                    {{ __('checkout-promo.discount_label', ['value' => $valueLabel]) }}@if($p->type === 'percent' && $p->max_discount) ({{ __('checkout-promo.max_note', ['amount' => number_format($p->max_discount, 0, ',', '.')]) }})@endif
+                                </div>
+                                @if($p->description)
+                                    <div class="promo-item-meta">{{ $p->description }}</div>
+                                @endif
+                                <div class="promo-item-meta">
+                                    @if($p->min_purchase > 0){{ __('checkout-promo.min_note', ['min' => number_format($p->min_purchase, 0, ',', '.')]) }}@endif
+                                    @if($p->min_purchase > 0 && $p->ends_at) · @endif
+                                    @if($p->ends_at){{ __('checkout-promo.valid_until', ['date' => $p->ends_at->translatedFormat('j M Y')]) }}@endif
+                                </div>
+                                @unless($eligible)
+                                    <div class="promo-item-note">{{ __('checkout-promo.spend_more', ['amount' => number_format($p->min_purchase - $this->subtotal, 0, ',', '.')]) }}</div>
+                                @endunless
+                            </div>
+
+                            @if($isApplied)
+                                <span class="promo-item-badge">{{ __('checkout-promo.in_use') }}</span>
+                            @else
+                                <button type="button" wire:click="usePromo({{ $p->id }})" @disabled(!$eligible)>{{ __('checkout-promo.use') }}</button>
+                            @endif
+                        </div>
+                    @endforeach
+                </div>
+            @endif
 
             <hr class="summary-divider">
 
@@ -400,6 +799,10 @@ new class extends Component {
                 <span class="label">{{ __('checkout.total') }}</span>
                 <span class="value">Rp {{ number_format($this->total, 0, ',', '.') }}</span>
             </div>
+
+            @if($formError)
+                <div class="form-error">{{ $formError }}</div>
+            @endif
 
             <button class="checkout-btn" wire:click="placeOrder">
                 {{ __('checkout.checkout') }} ({{ count($checkoutItems) }})
@@ -414,6 +817,9 @@ new class extends Component {
     </div>
 
     {{-- PAYMENT SUCCESS MODAL --}}
+    {{-- Dibiarkan ada di markup untuk kompatibilitas, tapi $showSuccessModal
+         tidak lagi diset true di manapun karena alur sekarang langsung
+         redirect ke beranda setelah bayar (lihat script snap-pay di bawah). --}}
     @if($showSuccessModal)
         <div class="success-modal-overlay">
             <div class="success-modal-box">
@@ -452,5 +858,29 @@ new class extends Component {
             </div>
         </div>
     @endif
+
+    {{-- [FIX] onSuccess & onPending sekarang redirect ke beranda, bukan balik
+         ke Checkout — keranjang sudah dikosongkan di placeOrder(), dan status
+         order bisa dicek lewat Profile -> My Orders kapan saja. --}}
+    <script>
+    document.addEventListener('livewire:init', () => {
+        Livewire.on('snap-pay', ({ token, orderNumber }) => {
+            window.snap.pay(token, {
+                onSuccess: function (result) {
+                    window.location.href = '{{ url('/') }}';
+                },
+                onPending: function (result) {
+                    window.location.href = '{{ url('/') }}';
+                },
+                onError: function (result) {
+                    window.location.href = '{{ route('checkout') }}?order=' + orderNumber + '&status=error';
+                },
+                onClose: function () {
+                    // User menutup popup tanpa membayar, order tetap pending.
+                }
+            });
+        });
+    });
+</script>
 
 </div>

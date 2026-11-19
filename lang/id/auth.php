@@ -10,6 +10,7 @@ return [
     'register_link' => 'Daftar',
     'admin_question' => 'Anda admin?',
     'admin_link' => 'Ke Panel Admin',
+    'registered_success' => 'Akun berhasil dibuat. Silakan masuk.',
 
     'register_title' => 'Buat Akun Anda',
     'have_account' => 'Sudah punya akun?',
@@ -38,6 +39,15 @@ return [
 
     'or_continue_with' => 'ATAU LANJUTKAN DENGAN',
     'or_signup_with' => 'ATAU DAFTAR DENGAN',
+    'continue_with_google' => 'Lanjutkan dengan Google',
+    'signup_with_google' => 'Daftar dengan Google',
+
+    'google' => [
+        'failed' => 'Masuk dengan Google gagal. Silakan coba lagi.',
+        'email_unverified' => 'Email Google Anda belum diverifikasi, sehingga tidak dapat dipakai untuk masuk.',
+        'admin_blocked' => 'Akun admin tidak dapat masuk lewat Google. Silakan gunakan halaman login admin.',
+        'account_conflict' => 'Email ini sudah terhubung dengan akun Google yang berbeda.',
+    ],
 
     'validation' => [
         'name_required' => 'Nama lengkap wajib diisi.',
@@ -46,9 +56,10 @@ return [
         'email_unique' => 'Email ini sudah terdaftar.',
         'phone_required' => 'Nomor telepon wajib diisi.',
         'password_required' => 'Kata sandi wajib diisi.',
-        'password_min' => 'Kata sandi minimal 6 karakter.',
+        'password_min' => 'Kata sandi minimal 8 karakter.',
         'password_confirmed' => 'Konfirmasi kata sandi tidak cocok.',
         'terms_required' => 'Anda harus menyetujui Syarat Layanan dan Kebijakan Privasi.',
         'failed' => 'Email atau kata sandi salah.',
+        'throttle' => 'Terlalu banyak percobaan masuk. Silakan coba lagi dalam :seconds detik.',
     ],
 ];

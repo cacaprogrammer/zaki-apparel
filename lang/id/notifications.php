@@ -7,37 +7,50 @@ return [
     'today' => 'Hari Ini',
     'yesterday' => 'Kemarin',
     'this_week' => 'Minggu Ini',
+    'earlier' => 'Sebelumnya',
     'no_notifications' => 'Belum ada notifikasi.',
     'view_order' => 'Lihat detail pesanan',
-    'shop_now' => 'Belanja sekarang',
     'view_product' => 'Lihat produk',
     'write_review' => 'Tulis ulasan',
+    'load_more' => 'Muat lebih banyak',
+    'generic_title' => 'Notifikasi baru',
 
-    'n1_title' => 'Pesananmu sedang dikemas',
-    'n1_desc' => 'Pesanan #ZA-84722 sedang disiapkan oleh tim kami dan akan segera dikirim.',
-    'n1_time' => '10 menit lalu',
-
-    'n2_title' => 'Diskon 20% Kids Fashion — hari ini saja!',
-    'n2_desc' => 'Nikmati potongan 20% untuk semua produk kategori Kids Fashion, khusus hari ini.',
-    'n2_time' => '2 jam lalu',
-
-    'n3_title' => 'Pesanan telah sampai',
-    'n3_desc' => 'Pesanan #ZA-84715 telah diterima di alamat tujuan. Yuk beri ulasan produknya!',
-    'n3_time' => 'Kemarin, 16:40',
-
-    'n4_title' => 'Kids Flannel Shirt tersedia lagi',
-    'n4_desc' => 'Produk di wishlist kamu sudah tersedia lagi. Jangan sampai kehabisan!',
-    'n4_time' => 'Kemarin, 10:15',
-
-    'n5_title' => 'Kamu mendapat 50 poin reward',
-    'n5_desc' => 'Poin dari pembelian terakhirmu sudah ditambahkan. Total poin kamu sekarang 320.',
-    'n5_time' => 'Kemarin, 09:00',
-
-    'n6_title' => 'Beri ulasan untuk Navy Classic Shirt',
-    'n6_desc' => 'Bagaimana pengalamanmu memakai produk ini? Ulasanmu membantu pembeli lain.',
-    'n6_time' => 'Senin, 08:00',
-
-    'n7_title' => 'Promo Gratis Ongkir berakhir 2 hari lagi',
-    'n7_desc' => 'Gratis ongkos kirim untuk pembelian di atas Rp 300.000, buruan sebelum berakhir.',
-    'n7_time' => 'Senin, 08:00',
+    'items' => [
+        'payment_paid' => [
+            'title' => 'Pembayaran diterima',
+            'desc' => 'Pembayaran pesanan #:order sudah dikonfirmasi. Pesananmu sedang disiapkan.',
+        ],
+        'payment_failed' => [
+            'title' => 'Pembayaran gagal',
+            'desc' => 'Pembayaran pesanan #:order gagal, sehingga pesanan dibatalkan.',
+        ],
+        'payment_expired' => [
+            'title' => 'Waktu pembayaran habis',
+            'desc' => 'Batas waktu pembayaran pesanan #:order sudah lewat, sehingga pesanan dibatalkan.',
+        ],
+        'order_processing' => [
+            'title' => 'Pesananmu sedang diproses',
+            'desc' => 'Pesanan #:order sedang disiapkan oleh tim kami.',
+        ],
+        'order_shipped' => [
+            'title' => 'Pesananmu sudah dikirim',
+            'desc' => 'Pesanan #:order sedang dalam perjalanan ke alamatmu.',
+        ],
+        'order_delivered' => [
+            'title' => 'Pesanan ditandai sudah diterima',
+            'desc' => 'Pesanan #:order ditandai sudah diterima. Kamu sekarang bisa memberi ulasan untuk barangnya.',
+        ],
+        'order_cancelled' => [
+            'title' => 'Pesanan dibatalkan',
+            'desc' => 'Pesanan #:order dibatalkan.',
+        ],
+        'review_reply_seller' => [
+            'title' => 'Penjual membalas ulasanmu',
+            'desc' => 'Pada :product: “:preview”',
+        ],
+        'review_reply_user' => [
+            'title' => 'Ada balasan baru untuk ulasanmu',
+            'desc' => 'Pada :product: “:preview”',
+        ],
+    ],
 ];

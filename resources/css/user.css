@@ -13,7 +13,7 @@
   display:flex; align-items:center; justify-content:space-between; gap:24px;
 }
 .navbar-logo{ display:flex; align-items:center; }
-.navbar-logo img{ height:38px; width:auto; object-fit:contain; }
+.navbar-logo img{ height:50px; width:auto; object-fit:contain; }
 .navbar-menu{ display:flex; align-items:center; gap:30px; list-style:none; }
 .navbar-menu a{ font-size:13.5px; font-weight:600; color:var(--ink); text-decoration:none; position:relative; }
 .navbar-menu a:hover, .navbar-menu a.active{ color:var(--gold-deep); }
@@ -56,9 +56,41 @@
   font-size:9px; font-weight:700; border-radius:50%; width:15px; height:15px;
   display:flex; align-items:center; justify-content:center;
 }
-.navbar-lang{ display:flex; gap:4px; font-size:12px; font-weight:700; color:var(--muted); }
-.navbar-lang a.active{ color:var(--ink); }
-.navbar-lang span{ color:var(--line); }
+/* Titik indikator kecil (dipakai kalau nanti mau tampilkan badge notif baru di icon profile) */
+.navbar-badge-dot{
+  position:absolute; top:-1px; right:-1px; width:9px; height:9px;
+  border-radius:50%; background:var(--gold); border:2px solid #fff;
+}
+
+/* ----- Switcher bahasa: ikon globe + dropdown ----- */
+.navbar-lang{ position:relative; }
+.navbar-lang.open > .navbar-icon-btn{ color:var(--gold-deep); }
+.navbar-lang-panel{
+  position:absolute; top:calc(100% + 16px); right:0; width:208px; padding:8px;
+  background:#fff; border:1px solid var(--line); border-radius:14px;
+  box-shadow:0 24px 50px rgba(27,27,34,0.14); box-sizing:border-box; z-index:60;
+  display:none; opacity:0; transform:translateY(-6px);
+  transition: opacity .16s ease, transform .16s ease;
+}
+.navbar-lang.open .navbar-lang-panel{ display:block; opacity:1; transform:translateY(0); }
+.navbar-lang-title{
+  padding:8px 10px 6px; font-size:10.5px; font-weight:700; letter-spacing:0.6px;
+  text-transform:uppercase; color:var(--gold-deep);
+}
+.navbar-lang-item{
+  display:flex; align-items:center; gap:10px; padding:10px; border-radius:9px;
+  font-size:13px; font-weight:600; color:var(--ink); text-decoration:none;
+  transition: background .12s ease, color .12s ease;
+}
+.navbar-lang-item:hover{ background:var(--cream); color:var(--gold-deep); }
+.navbar-lang-item.active{ color:var(--gold-deep); }
+.navbar-lang-code{
+  width:28px; height:28px; border-radius:50%; background:var(--cream);
+  display:flex; align-items:center; justify-content:center; flex-shrink:0;
+  font-size:10.5px; font-weight:700; letter-spacing:0.3px;
+}
+.navbar-lang-name{ flex:1; }
+.navbar-lang-check{ width:16px; height:16px; stroke:var(--gold-deep); fill:none; stroke-width:2.2; flex-shrink:0; }
 
 .navbar-user{ position:relative; }
 .navbar-user-panel{
@@ -95,13 +127,16 @@
 .navbar-user-item-danger{ color:#C0392B; }
 .navbar-user-item-danger:hover{ background:#FBEAE8; color:#A93226; }
 
-/* --- BARU: tombol teks Login untuk guest --- */
 .navbar-login-link{
+  display:inline-flex; align-items:center; justify-content:center;
   font-size:13px; font-weight:700; color:var(--ink);
-  padding:8px 16px; border:1px solid var(--line); border-radius:8px;
-  white-space:nowrap; text-decoration:none; transition: color .15s, border-color .15s;
+  padding:9px 22px; border:1.5px solid var(--ink); border-radius:999px;
+  white-space:nowrap; text-decoration:none;
+  transition: color .15s, border-color .15s, background .15s;
 }
-.navbar-login-link:hover{ color:var(--gold-deep); border-color:var(--gold-deep); }
+.navbar-login-link:hover{
+  color:var(--gold-deep); border-color:var(--gold-deep); background: rgba(201,152,46,0.06);
+}
 
 .navbar-burger{ display:none; background:none; border:none; cursor:pointer; }
 .navbar-burger svg{ width:24px; height:24px; stroke:var(--ink); fill:none; stroke-width:1.8; }
@@ -110,15 +145,20 @@
 .navbar-mobile-menu.open{ display:flex; }
 .navbar-mobile-menu a{ padding:10px 0; font-size:14px; font-weight:600; color:var(--ink); border-bottom:1px solid #F0ECE0; }
 .navbar-mobile-menu a.active{ color:var(--gold-deep); }
+.navbar-mobile-menu form{ margin:0; }
 .navbar-mobile-logout{
   text-align:left; width:100%; background:none; border:none; cursor:pointer;
   padding:10px 0; font-size:14px; font-weight:600; color:var(--ink); border-bottom:1px solid #F0ECE0;
 }
 
 @media (max-width: 900px){
-  .navbar-menu, .navbar-lang{ display:none; }
+  .navbar-menu{ display:none; }
   .navbar-burger{ display:block; }
   .navbar-inner{ padding:14px 20px; }
+
+  /* Dropdown bahasa di mobile: lebarnya mengikuti header supaya tidak terpotong */
+  .navbar-lang{ position:static; }
+  .navbar-lang-panel{ top:58px; right:20px; }
 }
 
 /* ===== BREADCRUMB (global, dipakai di Category, Profile, dll) ===== */
@@ -173,3 +213,33 @@
   .footer-bottom{ flex-direction:column; gap:8px; padding:20px 32px; }
   .footer-bottom a{ margin-left:0; margin-right:16px; }
 }
+
+/* ===== NOTIFIKASI (dipakai di halaman Profile, bukan di navbar lagi) ===== */
+.navbar-notif-header{
+  display:flex; align-items:center; justify-content:space-between;
+  padding:10px 10px 8px; font-size:13px; font-weight:700; color:var(--ink);
+}
+.navbar-notif-count{
+  font-size:10.5px; font-weight:700; color:#fff; background:var(--gold);
+  padding:2px 8px; border-radius:10px;
+}
+.navbar-notif-list{ max-height:320px; overflow-y:auto; }
+.navbar-notif-item{
+  display:flex; gap:10px; padding:10px; border-radius:9px; position:relative;
+  transition: background .12s ease;
+}
+.navbar-notif-item:hover{ background:var(--cream); }
+.navbar-notif-item.unread{ background:#FBF6EA; }
+.navbar-notif-icon{
+  width:32px; height:32px; border-radius:50%; background:var(--cream);
+  display:flex; align-items:center; justify-content:center; flex-shrink:0;
+}
+.navbar-notif-icon svg{ width:16px; height:16px; stroke:var(--gold-deep); fill:none; stroke-width:1.8; }
+.navbar-notif-body{ min-width:0; }
+.navbar-notif-body .text{ font-size:12.5px; font-weight:600; color:var(--ink); line-height:1.4; }
+.navbar-notif-body .time{ font-size:11px; color:var(--muted); margin-top:2px; }
+.navbar-notif-dot{
+  width:7px; height:7px; border-radius:50%; background:var(--gold);
+  flex-shrink:0; align-self:flex-start; margin-top:6px;
+}
+.navbar-notif-empty{ padding:24px 10px; text-align:center; font-size:12.5px; color:var(--muted); }

@@ -2,6 +2,8 @@
 
 use Livewire\Component;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 
 new class extends Component {
     public string $email = '';
@@ -10,6 +12,11 @@ new class extends Component {
     public bool $showPassword = false;
 
     public ?string $error = null;
+
+    protected function throttleKey(): string
+    {
+        return 'admin-login|' . Str::lower($this->email) . '|' . request()->ip();
+    }
 
     public function togglePasswordVisibility(): void
     {
@@ -25,17 +32,28 @@ new class extends Component {
             'password' => 'required',
         ]);
 
-        if (!Auth::attempt(['email' => $this->email, 'password' => $this->password], $this->remember)) {
+        $key = $this->throttleKey();
+
+        if (RateLimiter::tooManyAttempts($key, 5)) {
+            $this->error = __('admin-auth.too_many_attempts', [
+                'seconds' => RateLimiter::availableIn($key),
+            ]);
+            return;
+        }
+
+        $credentials = [
+            'email' => $this->email,
+            'password' => $this->password,
+            'role' => 'admin',
+        ];
+
+        if (!Auth::attempt($credentials, $this->remember)) {
+            RateLimiter::hit($key, 60);
             $this->error = __('admin-auth.invalid_credentials');
             return;
         }
 
-        if (!Auth::user()->isAdmin()) {
-            Auth::logout();
-            $this->error = __('admin-auth.not_an_admin');
-            return;
-        }
-
+        RateLimiter::clear($key);
         request()->session()->regenerate();
 
         $this->redirect(route('admin.dashboard'), navigate: false);

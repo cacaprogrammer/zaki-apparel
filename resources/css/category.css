@@ -50,6 +50,21 @@
 .category-grid{ display:grid; grid-template-columns: repeat(3, 1fr); gap:20px; margin-bottom:36px; }
 .no-results{ text-align:center; padding:70px 20px; color:var(--muted); font-size:13.5px; grid-column: 1 / -1; }
 
+/* ---------- GAMBAR CARD PRODUK: lebih besar & semua sejajar ----------
+   Memakai selector berdasarkan struktur (pembungkus <img> di dalam .category-grid),
+   jadi tidak bergantung pada nama class card. */
+.category-grid :has(> img){
+  height:auto;
+  aspect-ratio:4/5;      /* 1/1 = kotak, 4/5 = lebih tinggi, 3/4 = paling tinggi */
+  overflow:hidden;
+}
+.category-grid :has(> img) > img{
+  display:block;
+  width:100%;
+  height:100%;
+  object-fit:cover;
+}
+
 /* ---------- PAGINATION ---------- */
 .pagination-row{ display:flex; align-items:center; justify-content:center; gap:8px; }
 .page-btn{

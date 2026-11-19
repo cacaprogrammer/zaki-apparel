@@ -31,4 +31,5 @@ return [
     'chat_with_us' => 'Chat With Us',
     'dummy_reason' => 'Item damaged or defective',
     'dummy_reason_detail' => 'The shirt arrived with a small tear near the collar seam.',
+    'rejected' => 'Rejected',
 ];

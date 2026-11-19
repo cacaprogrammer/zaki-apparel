@@ -18,7 +18,7 @@ new class extends Component {
             'name' => 'required|string|max:255',
             'email' => 'required|email|unique:users,email',
             'phone' => 'required|string|max:20',
-            'password' => 'required|string|min:6|confirmed',
+            'password' => 'required|string|min:8|confirmed',
             'terms' => 'accepted',
         ], [
             'name.required' => __('auth.validation.name_required'),
@@ -92,7 +92,7 @@ new class extends Component {
                     </button>
                 </div>
                 <div class="pw-strength">
-                    <div class="seg" :class="val.length >= 6 ? 'on' : ''"></div>
+                    <div class="seg" :class="val.length >= 8 ? 'on' : ''"></div>
                     <div class="seg" :class="(/[A-Z]/.test(val) && /[0-9]/.test(val)) ? 'on' : ''"></div>
                     <div class="seg" :class="(val.length >= 10 && /[^A-Za-z0-9]/.test(val)) ? 'strong' : ''"></div>
                 </div>
@@ -122,11 +122,11 @@ new class extends Component {
         <div class="divider-row"><span class="line"></span><span>{{ __('auth.or_signup_with') }}</span><span class="line"></span></div>
 
         <div class="social-row">
-            <button type="button" class="social-btn">
+            <button type="button" class="social-btn" disabled title="{{ __('admin-auth.not_yet_available') }}">
                 <svg viewBox="0 0 24 24"><path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.4-1.7 4.1-5.5 4.1-3.3 0-6-2.7-6-6.2s2.7-6.2 6-6.2c1.9 0 3.1.8 3.9 1.5l2.6-2.5C16.9 3.1 14.7 2 12 2 6.9 2 2.7 6.1 2.7 11.2S6.9 21 12 21c6.3 0 9-4.4 9-9.6 0-.6-.1-1.1-.2-1.6H12z"/></svg>
                 Google
             </button>
-            <button type="button" class="social-btn">
+            <button type="button" class="social-btn" disabled title="{{ __('admin-auth.not_yet_available') }}">
                 <svg viewBox="0 0 24 24"><path fill="#1877F2" d="M22 12a10 10 0 1 0-11.6 9.9v-7H7.9V12h2.5V9.8c0-2.5 1.5-3.9 3.8-3.9 1.1 0 2.2.2 2.2.2v2.5h-1.2c-1.2 0-1.6.8-1.6 1.6V12h2.8l-.4 2.9h-2.4v7A10 10 0 0 0 22 12z"/></svg>
                 Facebook
             </button>

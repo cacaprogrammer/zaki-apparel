@@ -22,4 +22,12 @@ return [
     'cancel_order' => 'Batalkan Pesanan',
     'view_order' => 'Lihat Pesanan',
     'no_orders' => 'Belum ada pesanan di kategori ini.',
+    'tab_pending' => 'Menunggu Bayar',
+'status_pending' => 'Menunggu Pembayaran',
+'total_due' => 'Total Tagihan',
+'cancel_confirm_title' => 'Batalkan Pesanan?',
+'cancel_confirm_desc' => 'Apakah Anda yakin ingin membatalkan pesanan #:number? Tindakan ini tidak dapat dibatalkan.',
+'cancel_confirm_dismiss' => 'Tidak, Kembali',
+'cancel_confirm_submit' => 'Ya, Batalkan',
+'cancelling' => 'Membatalkan...',
 ];

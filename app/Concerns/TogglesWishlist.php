@@ -2,6 +2,8 @@
 
 namespace App\Concerns;
 
+use Illuminate\Support\Facades\Auth;
+
 trait TogglesWishlist
 {
     public function isWishlisted(string $slug): bool
@@ -11,6 +13,12 @@ trait TogglesWishlist
 
     public function toggleWishlist(string $slug): void
     {
+        // [FIX] Guest tidak boleh menambah wishlist — arahkan ke login dulu.
+        if (!Auth::check()) {
+            $this->redirect(route('login'));
+            return;
+        }
+
         $wishlist = session('wishlist', []);
 
         if (in_array($slug, $wishlist)) {

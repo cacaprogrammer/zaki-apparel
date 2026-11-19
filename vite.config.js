@@ -11,6 +11,7 @@ export default defineConfig({
                 'resources/css/auth.css',
                 'resources/css/user.css',
                 'resources/css/landing.css',
+                'resources/css/admin-notifications.css',
                 'resources/js/app.js'
             ],
             refresh: true,

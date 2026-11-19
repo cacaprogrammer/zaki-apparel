@@ -8,6 +8,11 @@ return [
     'nav_bestseller' => 'Best Seller',
     'nav_contact' => 'Contact Us',
     'nav_login' => 'Login',
+    'login' => 'Login',
+
+    'language' => 'Language',
+    'lang_id' => 'Bahasa Indonesia',
+    'lang_en' => 'English',
 
     'shop_by_category' => 'Shop by Category',
     'cat_school_uniform' => 'School Uniform',

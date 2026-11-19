@@ -33,4 +33,9 @@ return [
     'must_agree' => 'Kamu harus menyetujui Syarat & Ketentuan dan Kebijakan Privasi.',
     'password_mismatch' => 'Konfirmasi password tidak cocok.',
     'not_yet_available' => 'Belum tersedia',
+    'admin_code' => 'Kode Registrasi Admin',
+    'admin_code_placeholder' => 'Masukkan kode admin',
+    'admin_code_invalid' => 'Kode registrasi admin salah.',
+    'admin_code_not_configured' => 'Pendaftaran admin belum diaktifkan di server ini.',
+    'too_many_attempts' => 'Terlalu banyak percobaan. Silakan coba lagi dalam :seconds detik.',
 ];

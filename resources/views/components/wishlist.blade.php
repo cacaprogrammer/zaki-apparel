@@ -1,39 +1,26 @@
 <?php
 
 use Livewire\Component;
+use App\Models\Product;
 use App\Concerns\TogglesWishlist;
 
 new class extends Component {
     use TogglesWishlist;
 
-    public array $wishlistItems = [];
-    public array $suggestedItems = [];
-
-    public function mount(): void
+    public function getWishlistItemsProperty()
     {
-        // Dummy data — nanti diganti query database sungguhan
-        $this->wishlistItems = [
-            ['id' => 1, 'slug' => 'kids-school-shirt', 'name' => 'Kids Short-Sleeve School Shirt', 'category' => 'School Uniform', 'price' => 125000, 'image' => '/images/products/school-shirt.jpg', 'badge' => 'New'],
-            ['id' => 2, 'slug' => 'navy-classic-shirt', 'name' => 'Navy Classic Shirt', 'category' => 'Classic Shirt', 'price' => 159000, 'image' => '/images/products/navy-classic.jpg', 'badge' => null],
-            ['id' => 3, 'slug' => 'blossom-pink-striped-shirt', 'name' => 'Blossom Pink Striped Shirt', 'category' => 'Striped Shirt', 'price' => 129000, 'image' => '/images/products/striped-shirt.jpg', 'badge' => 'Sale'],
-            ['id' => 4, 'slug' => 'clay-flannel-shirt', 'name' => 'Clay Flannel Shirt', 'category' => 'Flannel Shirt', 'price' => 149000, 'image' => '/images/products/flannel-2.jpg', 'badge' => null],
-            ['id' => 5, 'slug' => 'sage-green-classic-shirt', 'name' => 'Sage Green Classic Shirt', 'category' => 'Classic Shirt', 'price' => 135000, 'image' => '/images/products/flannel-1.jpg', 'badge' => null],
-            ['id' => 6, 'slug' => 'golden-sand-flannel-shirt', 'name' => 'Golden Sand Flannel Shirt', 'category' => 'Flannel Shirt', 'price' => 145000, 'image' => '/images/products/flannel-3.jpg', 'badge' => 'New'],
-        ];
-
-        $this->suggestedItems = [
-            ['id' => 7, 'slug' => 'long-sleeve-school-shirt', 'name' => 'Long-Sleeve School Shirt', 'category' => 'School Uniform', 'price' => 135000, 'image' => '/images/products/school-shirt.jpg', 'badge' => null],
-            ['id' => 8, 'slug' => 'classic-white-striped-shirt', 'name' => 'Classic White Striped Shirt', 'category' => 'Striped Shirt', 'price' => 119000, 'image' => '/images/products/striped-shirt.jpg', 'badge' => null],
-            ['id' => 9, 'slug' => 'sunny-yellow-tee', 'name' => 'Sunny Yellow Tee', 'category' => 'Classic Shirt', 'price' => 99000, 'image' => '/images/products/flannel-shirt.jpg', 'badge' => 'New'],
-            ['id' => 10, 'slug' => 'classic-khaki-shorts', 'name' => 'Classic Khaki Shorts', 'category' => 'Classic Shirt', 'price' => 115000, 'image' => '/images/products/flannel-1.jpg', 'badge' => null],
-        ];
+        return Product::with('category')
+            ->whereIn('slug', session('wishlist', []))
+            ->get();
     }
 
-    public function removeItem(int $id): void
+    public function getSuggestedItemsProperty()
     {
-        $this->wishlistItems = array_values(
-            array_filter($this->wishlistItems, fn($item) => $item['id'] !== $id)
-        );
+        return Product::with('category')
+            ->whereNotIn('slug', session('wishlist', []))
+            ->inRandomOrder()
+            ->take(4)
+            ->get();
     }
 
     public function addAllToCart(): void
@@ -43,13 +30,13 @@ new class extends Component {
         foreach ($this->wishlistItems as $item) {
             $cart[] = [
                 'id' => uniqid(),
-                'slug' => $item['slug'],
-                'name' => $item['name'],
+                'slug' => $item->slug,
+                'name' => $item->name,
                 'color' => '-',
                 'size' => '-',
                 'qty' => 1,
-                'price' => $item['price'],
-                'image' => $item['image'],
+                'price' => $item->price,
+                'image' => $item->image_url,
             ];
         }
 
@@ -59,18 +46,17 @@ new class extends Component {
 
     public function getEstimatedTotalProperty(): int
     {
-        return array_sum(array_column($this->wishlistItems, 'price'));
+        return (int) $this->wishlistItems->sum('price');
     }
 };
 ?>
 
 <div class="wrap">
 
-
     <div class="page-title-block">
         <div>
             <h1>{{ __('wishlist.title') }}</h1>
-            <div class="count">{{ count($wishlistItems) }} {{ __('wishlist.items_saved') }}</div>
+            <div class="count">{{ $this->wishlistItems->count() }} {{ __('wishlist.items_saved') }}</div>
         </div>
     </div>
 
@@ -93,26 +79,33 @@ new class extends Component {
 
     <div class="wishlist-section">
 
-        @if(count($wishlistItems) > 0)
+        @if($this->wishlistItems->count() > 0)
             <div class="wishlist-grid">
-                @foreach($wishlistItems as $item)
-                    <div class="product-card" wire:key="wish-{{ $item['id'] }}">
+                @foreach($this->wishlistItems as $item)
+                    <div class="product-card" wire:key="wish-{{ $item->id }}">
                         <div class="img-wrap">
-                            @if($item['badge'])
-                                <span class="product-badge">{{ $item['badge'] }}</span>
+                            @if($item->badge)
+                                <span class="product-badge">{{ $item->badge }}</span>
                             @endif
-                            <button class="product-fav active" wire:click="removeItem({{ $item['id'] }})" title="{{ __('wishlist.remove') }}">
+                            <button
+                                type="button"
+                                class="product-fav active"
+                                wire:click="toggleWishlist('{{ $item->slug }}')"
+                                title="{{ __('wishlist.remove') }}"
+                            >
                                 <svg viewBox="0 0 24 24" fill="currentColor" stroke="none">
                                     <path d="M12 21s-6.7-4.35-9.3-8.1C.8 9.7 2 6 5.4 5 7.6 4.3 9.8 5.2 12 7.4 14.2 5.2 16.4 4.3 18.6 5c3.4 1 4.6 4.7 2.7 7.9C18.7 16.65 12 21 12 21z"/>
                                 </svg>
                             </button>
-                            <img src="{{ $item['image'] }}" alt="{{ $item['name'] }}">
+                            @if($item->image_url)
+                                <img src="{{ $item->image_url }}" alt="{{ $item->name }}">
+                            @endif
                         </div>
                         <div class="product-info">
-                            <span class="cat-label">{{ $item['category'] }}</span>
-                            <h4>{{ $item['name'] }}</h4>
-                            <div class="price">Rp {{ number_format($item['price'], 0, ',', '.') }}</div>
-                            <a href="/product/{{ $item['slug'] }}" class="product-view-btn">
+                            <span class="cat-label">{{ $item->category->name ?? '' }}</span>
+                            <h4>{{ $item->name }}</h4>
+                            <div class="price">Rp {{ number_format($item->price, 0, ',', '.') }}</div>
+                            <a href="/product/{{ $item->slug }}" class="product-view-btn">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/></svg>
                                 {{ __('wishlist.view_product') }}
                             </a>
@@ -122,7 +115,7 @@ new class extends Component {
             </div>
         @endif
 
-        <div class="empty-wishlist {{ count($wishlistItems) === 0 ? 'show' : '' }}">
+        <div class="empty-wishlist {{ $this->wishlistItems->count() === 0 ? 'show' : '' }}">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M20.8 8.6c0-3.1-2.5-5.4-5.4-5.4-1.7 0-3.3.9-4.3 2.3-1-1.4-2.6-2.3-4.3-2.3-2.9 0-5.4 2.3-5.4 5.4 0 6 9.7 11.4 9.7 11.4s9.7-5.4 9.7-11.4z"/></svg>
             <h3>{{ __('wishlist.empty_title') }}</h3>
             <p>{{ __('wishlist.empty_desc') }}</p>
@@ -142,29 +135,31 @@ new class extends Component {
             </a>
         </div>
         <div class="product-grid">
-            @foreach($suggestedItems as $item)
-                <div class="product-card" wire:key="suggest-{{ $item['id'] }}">
+            @foreach($this->suggestedItems as $item)
+                <div class="product-card" wire:key="suggest-{{ $item->id }}">
                     <div class="img-wrap">
-                        @if($item['badge'])
-                            <span class="product-badge">{{ $item['badge'] }}</span>
+                        @if($item->badge)
+                            <span class="product-badge">{{ $item->badge }}</span>
                         @endif
                         <button
                             type="button"
-                            wire:click="toggleWishlist('{{ $item['slug'] }}')"
-                            class="product-fav {{ $this->isWishlisted($item['slug']) ? 'active' : '' }}"
+                            wire:click="toggleWishlist('{{ $item->slug }}')"
+                            class="product-fav {{ $this->isWishlisted($item->slug) ? 'active' : '' }}"
                             title="{{ __('wishlist.add_to_wishlist') }}"
                         >
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                 <path d="M20.8 8.6c0-3.1-2.5-5.4-5.4-5.4-1.7 0-3.3.9-4.3 2.3-1-1.4-2.6-2.3-4.3-2.3-2.9 0-5.4 2.3-5.4 5.4 0 6 9.7 11.4 9.7 11.4s9.7-5.4 9.7-11.4z"/>
                             </svg>
                         </button>
-                        <img src="{{ $item['image'] }}" alt="{{ $item['name'] }}">
+                        @if($item->image_url)
+                            <img src="{{ $item->image_url }}" alt="{{ $item->name }}">
+                        @endif
                     </div>
                     <div class="product-info">
-                        <span class="cat-label">{{ $item['category'] }}</span>
-                        <h4>{{ $item['name'] }}</h4>
-                        <div class="price">Rp {{ number_format($item['price'], 0, ',', '.') }}</div>
-                        <a href="/product/{{ $item['slug'] }}" class="product-view-btn">
+                        <span class="cat-label">{{ $item->category->name ?? '' }}</span>
+                        <h4>{{ $item->name }}</h4>
+                        <div class="price">Rp {{ number_format($item->price, 0, ',', '.') }}</div>
+                        <a href="/product/{{ $item->slug }}" class="product-view-btn">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/></svg>
                             {{ __('wishlist.view_product') }}
                         </a>

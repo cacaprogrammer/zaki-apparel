@@ -18,6 +18,11 @@ class User extends Authenticatable
     use HasFactory, Notifiable;
 
     /**
+     * Jenis notifikasi yang bisa diatur pengguna di halaman Settings.
+     */
+    public const NOTIFICATION_TYPES = ['order_notifications', 'review_replies', 'promotions'];
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>
@@ -27,7 +32,23 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'notification_preferences' => 'array',
         ];
+    }
+
+    /**
+     * Apakah pengguna ini mau menerima notifikasi jenis tertentu?
+     * Pengguna yang belum pernah mengatur (kolom kosong) dianggap menerima semua.
+     */
+    public function wantsNotification(string $type): bool
+    {
+        $preferences = $this->notification_preferences;
+
+        if (!is_array($preferences) || !array_key_exists($type, $preferences)) {
+            return true;
+        }
+
+        return (bool) $preferences[$type];
     }
 
     /**
@@ -44,5 +65,31 @@ class User extends Authenticatable
     public function isCustomer(): bool
     {
         return $this->role === 'customer';
+    }
+
+    /**
+     * Semua alamat pengiriman milik user ini (tabel `addresses`).
+     */
+    public function addresses()
+    {
+        return $this->hasMany(Address::class);
+    }
+
+    /**
+     * Alamat default user ini — inilah yang otomatis dipakai di Checkout
+     * dan ditampilkan di kartu "Default Address" pada halaman Profile.
+     */
+    public function defaultAddress()
+    {
+        return $this->hasOne(Address::class)->where('is_default', true);
+    }
+
+    /**
+     * Semua order milik user ini — dipakai di Admin Manage Customers
+     * untuk hitung jumlah pesanan, total belanja, dan status aktif/tidak aktif.
+     */
+    public function orders()
+    {
+        return $this->hasMany(Order::class);
     }
 }

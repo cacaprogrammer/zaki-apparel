@@ -52,7 +52,7 @@
   padding: 90px 20px 100px; border:1px dashed var(--line); border-radius:18px;
 }
 .empty-wishlist.show{ display:flex; }
-.empty-wishlist svg{ width:70px; height:70px; stroke:var(--gold); fill:none; stroke-width:1.2; margin-bottom:24px; }
+.empty-wishlist > svg{ width:70px; height:70px; stroke:var(--gold); fill:none; stroke-width:1.2; margin-bottom:24px; }
 .empty-wishlist h3{ font-family:'Playfair Display', serif; font-size:24px; margin-bottom:10px; color:var(--ink); }
 .empty-wishlist p{ font-size:13.5px; color:var(--muted); margin-bottom:28px; max-width:320px; }
 

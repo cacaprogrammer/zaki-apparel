@@ -21,4 +21,7 @@ return [
     'update_address' => 'Update Alamat',
     'cancel' => 'Batal',
     'no_addresses' => 'Belum ada alamat tersimpan.',
+    // Tambahkan 2 baris ini ke dalam array return di lang/id/address.php:
+'default' => 'Default',
+'use_this_address' => 'Gunakan Alamat Ini',
 ];

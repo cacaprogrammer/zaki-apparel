@@ -8,6 +8,11 @@ return [
     'nav_bestseller' => 'Terlaris',
     'nav_contact' => 'Hubungi Kami',
     'nav_login' => 'Masuk',
+    'login' => 'Masuk',
+
+    'language' => 'Bahasa',
+    'lang_id' => 'Bahasa Indonesia',
+    'lang_en' => 'English',
 
     'shop_by_category' => 'Belanja per Kategori',
     'cat_school_uniform' => 'Seragam Sekolah',

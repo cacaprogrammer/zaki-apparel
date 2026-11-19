@@ -47,4 +47,7 @@ return [
     'copy' => 'Salin',
     'back_main_page' => 'Kembali ke Beranda',
     'track_your_order' => 'Lacak Pesanan',
+    'payment_init_failed' => 'Pembayaran gagal dimulai. Silakan coba lagi.',
+    'payment_methods_note' => 'Pilih metode pembayaran (kartu, transfer bank, GoPay, QRIS, dan lainnya) secara aman di langkah berikutnya.',
+'and_more' => 'dan lainnya',
 ];

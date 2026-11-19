@@ -2,10 +2,16 @@
 
 use Livewire\Component;
 use Livewire\Attributes\On;
+use App\Models\Product;
+use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Auth;
 
 new class extends Component {
     public string $slug;
     public array $product = [];
+
+    public int $productId = 0;
+    public array $reviewSummary = [];
 
     public string $selectedColor = '';
     public string $selectedSize = '';
@@ -22,43 +28,110 @@ new class extends Component {
     {
         $this->slug = $slug;
 
-        // Dummy product data
+        $productModel = Product::with('category')
+            ->where('slug', $slug)
+            ->firstOrFail();
+
+        // Rating & jumlah ulasan dihitung dari data ulasan asli (bukan kolom lama).
+        $this->productId = $productModel->id;
+        $this->reviewSummary = $productModel->reviewSummary();
+
         $this->product = [
-            'name' => 'Kids Flannel Shirt',
-            'category' => 'Flannel Shirt',
-            'price' => 149000,
-            'rating' => 4.8,
-            'reviews_count' => 123,
-            'stock' => 24,
-            'colors' => [
-                'white-pearl' => ['label' => 'White Pearl', 'hex' => '#F4F1E9'],
-                'black' => ['label' => 'Black', 'hex' => '#2C2C2C'],
-                'classy-choco' => ['label' => 'Classy Choco', 'hex' => '#6B4A32'],
-                'classy-gray' => ['label' => 'Classy Gray', 'hex' => '#8B8577'],
-            ],
-            'sizes' => ['S', 'M', 'L', 'XL'],
-            'images' => [
-                '/images/products/flannel-shirt.webp',
-                '/images/products/flannel-1.webp',
-                '/images/products/flannel-2.webp',
-                '/images/products/flannel-3.webp',
-            ],
-            'description' => 'Soft brushed flannel shirt made for everyday play. Breathable cotton blend keeps your little one comfortable from morning drop-off to evening wind-down.',
-            'size_fit_text' => 'Runs true to size. If your child is between sizes, we recommend sizing up for a comfortable, room-to-grow fit.',
-            'shipping_text' => "Free shipping on orders above Rp 300,000. Easy 7-day returns if it doesn't fit right.",
+            'name' => $productModel->localized_name,
+            'category' => $productModel->category->localized_name ?? '',
+            'price' => $productModel->price,
+            'rating' => $this->reviewSummary['average'],
+            'reviews_count' => $this->reviewSummary['count'],
+            'stock' => $productModel->stock,
+            'colors' => $this->normalizeColors($productModel->colors ?? []),
+            'sizes' => $productModel->sizes ?? [],
+            'images' => $this->resolveImages($productModel->images ?? []),
+            'description' => $productModel->localized_description,
+
+            // Diambil dari kolom `size_fit_text` / `shipping_text` (tabel products).
+            // Fallback ke teks default kalau produk lama belum diisi kolom ini.
+            // TODO: belum ada versi _en untuk dua field ini — masih tampil sama
+            // di kedua bahasa sampai kolom size_fit_text_en/shipping_text_en dibuat.
+            'size_fit_text' => $productModel->size_fit_text
+                ?: 'Runs true to size. If your child is between sizes, we recommend sizing up for a comfortable, room-to-grow fit.',
+            'shipping_text' => $productModel->shipping_text
+                ?: "Free shipping on orders above Rp 300,000. Easy 7-day returns if it doesn't fit right.",
         ];
 
-        $this->selectedColor = array_key_first($this->product['colors']);
-        $this->selectedSize = $this->product['sizes'][2];
-        $this->activeImage = $this->product['images'][0];
+        $this->selectedColor = array_key_first($this->product['colors']) ?? '';
+        $this->selectedSize = $this->product['sizes'][2] ?? ($this->product['sizes'][0] ?? '');
+
+        // Kalau warna default yang kepilih punya gambar terkait, langsung pakai itu.
+        // Kalau nggak, fallback ke gambar pertama seperti biasa.
+        $defaultColorImage = $this->product['colors'][$this->selectedColor]['image'] ?? null;
+        $this->activeImage = $defaultColorImage ?: ($this->product['images'][0] ?? '');
 
         $wishlist = session('wishlist', []);
         $this->isWishlisted = in_array($this->slug, $wishlist);
     }
 
+    /**
+     * Normalisasi kolom `colors` dari DB.
+     * Mendukung 2 kemungkinan bentuk JSON:
+     * - list of objects: [{"key":"black","label":"Black","image":"products/x.jpg"}, ...]
+     * - sudah keyed:      {"black": {"label":"Black","image":"..."}, ...}
+     * Field "image" opsional — kalau ada, di-resolve jadi URL siap pakai (sama seperti gallery gambar).
+     * Warna hanya ditampilkan sebagai teks (label), jadi field "hex" tidak dipakai lagi.
+     */
+    private function normalizeColors(array $rawColors): array
+    {
+        if (empty($rawColors)) {
+            return [];
+        }
+
+        if (array_is_list($rawColors)) {
+            $normalized = [];
+            foreach ($rawColors as $color) {
+                $key = $color['key'] ?? Str::slug($color['label'] ?? uniqid());
+                $normalized[$key] = [
+                    'label' => $color['label'] ?? '',
+                    'image' => $this->resolveSingleImage($color['image'] ?? null),
+                ];
+            }
+            return $normalized;
+        }
+
+        foreach ($rawColors as $key => $color) {
+            $rawColors[$key]['image'] = $this->resolveSingleImage($color['image'] ?? null);
+        }
+
+        return $rawColors;
+    }
+
+    /**
+     * Resolve setiap path gambar di array `images` jadi URL yang siap dipakai
+     * di <img src>, sama seperti logika getImageUrlAttribute() di model Product
+     * (menangani path lama dari seeder vs path upload Admin di storage).
+     */
+    private function resolveImages(array $images): array
+    {
+        return array_map(fn($img) => $this->resolveSingleImage($img), $images);
+    }
+
+    private function resolveSingleImage(?string $img): ?string
+    {
+        if (!$img) {
+            return null;
+        }
+
+        return str_starts_with($img, '/') ? $img : asset('storage/' . $img);
+    }
+
     public function selectColor(string $key): void
     {
         $this->selectedColor = $key;
+
+        // Kalau warna ini dikaitkan ke gambar tertentu (diatur lewat Admin),
+        // otomatis ganti foto utama ke gambar itu.
+        $linkedImage = $this->product['colors'][$key]['image'] ?? null;
+        if ($linkedImage) {
+            $this->activeImage = $linkedImage;
+        }
     }
 
     public function selectSize(string $size): void
@@ -92,6 +165,12 @@ new class extends Component {
 
     public function toggleWishlist(): void
     {
+        // [FIX] Guest diarahkan ke login dulu, bukan langsung diizinkan menambah wishlist.
+        if (!Auth::check()) {
+            $this->redirect(route('login'));
+            return;
+        }
+
         $wishlist = session('wishlist', []);
 
         if (in_array($this->slug, $wishlist)) {
@@ -107,11 +186,16 @@ new class extends Component {
         $this->redirect(route('wishlist'));
     }
 
-    public function addToCart(): void
+    /**
+     * Tambahkan (atau gabungkan qty jika sudah ada) item ini ke session cart.
+     * Return array item yang ditambahkan/diupdate beserta id-nya, dipakai
+     * bersama oleh addToCart() dan buyNow() supaya logikanya tidak duplikat.
+     */
+    private function upsertCartItem(): array
     {
         $cart = session('cart', []);
 
-        $color = $this->product['colors'][$this->selectedColor]['label'];
+        $color = $this->product['colors'][$this->selectedColor]['label'] ?? '';
         $size = $this->selectedSize;
 
         // Cek apakah produk dengan slug, warna, dan size yang sama sudah ada di cart
@@ -144,11 +228,45 @@ new class extends Component {
         }
 
         session(['cart' => $cart]);
+        $this->dispatch('cart-updated', count: count($cart));
+
+        return $item;
+    }
+
+    public function addToCart(): void
+    {
+        // [FIX] Guest diarahkan ke login dulu, bukan langsung diizinkan menambah ke cart.
+        if (!Auth::check()) {
+            $this->redirect(route('login'));
+            return;
+        }
+
+        $item = $this->upsertCartItem();
 
         $this->lastAddedItem = $item;
         $this->showCartPanel = true;
+    }
 
-        $this->dispatch('cart-updated', count: count($cart));
+    /**
+     * [FIX] Sebelumnya tombol "Beli Sekarang" tidak punya wire:click sama
+     * sekali sehingga tidak bisa dipencet. Sekarang: masukkan item ini ke
+     * cart (sama seperti Add to Cart), lalu tandai hanya item ini yang
+     * terpilih untuk checkout via session('checkout_selected'), lalu
+     * langsung redirect ke halaman Checkout — komponen Checkout membaca
+     * session ini di mount() untuk menentukan item mana yang tampil.
+     */
+    public function buyNow(): void
+    {
+        if (!Auth::check()) {
+            $this->redirect(route('login'));
+            return;
+        }
+
+        $item = $this->upsertCartItem();
+
+        session(['checkout_selected' => [$item['id']]]);
+
+        $this->redirect(route('checkout'));
     }
 
     public function closeCartPanel(): void
@@ -192,19 +310,23 @@ new class extends Component {
                 @endforeach
             </div>
 
-            {{-- RATING SUMMARY --}}
+            {{-- RATING SUMMARY (dihitung dari ulasan asli) --}}
+            @php
+                $avgStars = (int) round($product['rating']);
+                $reviewTotal = $reviewSummary['count'] ?? 0;
+            @endphp
             <div class="rating-summary-mini">
                 <div class="rating-summary-score">
                     <span class="score-num">{{ number_format($product['rating'], 1) }}</span>
                     <div class="score-side">
-                        <div class="score-stars">★★★★★</div>
-                        <div class="score-sub">Based on {{ $product['reviews_count'] }} reviews</div>
+                        <div class="score-stars">{{ str_repeat('★', $avgStars) }}{{ str_repeat('☆', 5 - $avgStars) }}</div>
+                        <div class="score-sub">{{ __('product.based_on_reviews', ['count' => $reviewTotal]) }}</div>
                     </div>
                 </div>
-                @foreach(['5' => 108, '4' => 17, '3' => 5, '2' => 1, '1' => 1] as $star => $count)
+                @foreach($reviewSummary['breakdown'] as $star => $count)
                     <div class="rating-bar-row">
                         <span class="bar-star">{{ $star }}</span>
-                        <div class="bar-track"><div class="bar-fill" style="width: {{ round(($count/132)*100, 1) }}%"></div></div>
+                        <div class="bar-track"><div class="bar-fill" style="width: {{ $reviewTotal > 0 ? round(($count / $reviewTotal) * 100, 1) : 0 }}%"></div></div>
                         <span class="bar-count">{{ $count }}</span>
                     </div>
                 @endforeach
@@ -223,22 +345,30 @@ new class extends Component {
             <div class="price-block">Rp {{ number_format($product['price'], 0, ',', '.') }}</div>
 
             <div class="rating-row">
-                <span class="stars">★★★★★</span>
-                <span>{{ $product['rating'] }} ({{ $product['reviews_count'] }} Reviews)</span>
+                <span class="stars">{{ str_repeat('★', $avgStars) }}{{ str_repeat('☆', 5 - $avgStars) }}</span>
+                <span>
+                    @if($reviewTotal > 0)
+                        {{ number_format($product['rating'], 1) }} ({{ __('product.reviews_label', ['count' => $reviewTotal]) }})
+                    @else
+                        {{ __('product.no_reviews_yet') }}
+                    @endif
+                </span>
             </div>
 
-            <div class="select-group">
-                <div class="label-row">
-                    <span class="label">{{ __('product.select_color') }}</span>
+            @if(count($product['colors']) > 0)
+                <div class="select-group">
+                    <div class="label-row">
+                        <span class="label">{{ __('product.select_color') }}</span>
+                    </div>
+                    <div class="color-chips">
+                        @foreach($product['colors'] as $key => $color)
+                            <div class="color-chip {{ $selectedColor === $key ? 'active' : '' }}" wire:click="selectColor('{{ $key }}')">
+                                {{ $color['label'] }}
+                            </div>
+                        @endforeach
+                    </div>
                 </div>
-                <div class="color-chips">
-                    @foreach($product['colors'] as $key => $color)
-                        <div class="color-chip {{ $selectedColor === $key ? 'active' : '' }}" wire:click="selectColor('{{ $key }}')">
-                            {{ $color['label'] }}
-                        </div>
-                    @endforeach
-                </div>
-            </div>
+            @endif
 
             <div class="select-group">
                 <div class="label-row">
@@ -276,7 +406,7 @@ new class extends Component {
                 </button>
             </div>
 
-            <button class="btn-buy-now">{{ __('product.buy_now') }}</button>
+            <button class="btn-buy-now" wire:click="buyNow">{{ __('product.buy_now') }}</button>
 
             <div class="accordion">
                 <div class="accordion-item">
@@ -344,5 +474,5 @@ new class extends Component {
     </div>
 
     {{-- SECTION 2: FULL-WIDTH REVIEWS & TABS (DITARUH DI LUAR .product-layout) --}}
-    <livewire:product.reviews />
+    <livewire:product.reviews :product-id="$productId" />
 </div>

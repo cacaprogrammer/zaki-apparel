@@ -47,4 +47,7 @@ return [
     'copy' => 'Copy',
     'back_main_page' => 'Back Main Page',
     'track_your_order' => 'Track Your Order',
+    'payment_init_failed' => 'Could not start the payment. Please try again.',
+    'payment_methods_note' => 'You\'ll choose your payment method (card, bank transfer, GoPay, QRIS, and more) securely in the next step.',
+'and_more' => 'and more',
 ];

@@ -1,6 +1,9 @@
 <?php
 
 use Livewire\Component;
+use Illuminate\Support\Facades\Auth;
+use App\Models\Order;
+use App\Models\RefundRequest;
 
 new class extends Component {
     public string $orderId = '';
@@ -12,87 +15,143 @@ new class extends Component {
     public array $summary = [];
     public ?string $reasonLabel = null;
     public ?string $reasonDetail = null;
+    public ?string $adminResponse = null;
     public int $photosCount = 0;
 
     public function mount(string $orderId): void
     {
-        $this->orderId = $orderId;
+        $order = Order::with('items')
+            ->where('order_number', ltrim($orderId, '#'))
+            ->first();
 
-        $refundRequest = session('refund_request_' . $orderId);
-        $order = session('last_order_' . $orderId);
+        abort_if(!$order, 404);
+        abort_if($order->user_id !== Auth::id(), 403);
 
-        if ($refundRequest) {
-            $submittedAt = \Carbon\Carbon::parse($refundRequest['submitted_at']);
-            $this->submittedOn = $submittedAt->translatedFormat('j F Y');
+        $refund = RefundRequest::where('order_id', $order->id)->first();
+        abort_if(!$refund, 404);
 
-            $this->reasonLabel = $refundRequest['reason_label'] ?? null;
-            $this->reasonDetail = $refundRequest['detail'] ?: null;
-            $this->photosCount = $refundRequest['photos_count'] ?? 0;
+        $this->orderId = $order->order_number;
 
+        $submittedAt = $refund->created_at;
+        $this->submittedOn = $submittedAt->translatedFormat('j F Y');
+
+        $this->reasonLabel = __('refund-request.reason_' . $refund->reason);
+        $this->reasonDetail = $refund->detail ?: null;
+        $this->adminResponse = $refund->admin_response ?: null;
+        $this->photosCount = count($refund->photos ?? []);
+
+        // ============================================================
+        // Stepper dibangun dari kolom `status` di tabel refund_requests
+        // (under_review | approved | rejected | refunded), jadi kalau admin
+        // memutuskan di halaman Notifikasi Admin, halaman ini ikut berubah
+        // saat di-reload.
+        // ============================================================
+        $status = $refund->status;
+
+        if ($status === 'rejected') {
             $this->steps = [
-                ['key' => 'submitted', 'label' => __('refund-status.request_submitted'), 'time' => $submittedAt->format('j M, g:i A'), 'status' => 'done'],
-                ['key' => 'review', 'label' => __('refund-status.under_review'), 'time' => $submittedAt->addHours(2)->format('j M, g:i A'), 'status' => 'current'],
-                ['key' => 'approved', 'label' => __('refund-status.approved'), 'time' => __('refund-status.estimated') . ' ' . $submittedAt->copy()->addDays(4)->format('j M'), 'status' => 'pending'],
-                ['key' => 'refunded', 'label' => __('refund-status.refunded'), 'time' => __('refund-status.estimated') . ' ' . $submittedAt->copy()->addDays(7)->format('j M'), 'status' => 'pending'],
+                [
+                    'key' => 'submitted',
+                    'label' => __('refund-status.request_submitted'),
+                    'time' => $submittedAt->format('j M, g:i A'),
+                    'status' => 'done',
+                ],
+                [
+                    'key' => 'review',
+                    'label' => __('refund-status.under_review'),
+                    'time' => $submittedAt->format('j M, g:i A'),
+                    'status' => 'done',
+                ],
+                [
+                    'key' => 'rejected',
+                    'label' => __('refund-status.rejected'),
+                    'time' => $refund->updated_at->format('j M, g:i A'),
+                    'status' => 'done',
+                ],
             ];
-
-            $firstItem = $order['items'][0] ?? null;
-            $this->item = $firstItem ? [
-                'name' => $firstItem['name'],
-                'color' => $firstItem['color'],
-                'size' => $firstItem['size'],
-                'qty' => $firstItem['qty'],
-                'price' => $firstItem['price'] * $firstItem['qty'],
-                'image' => $firstItem['image'],
-            ] : [
-                'name' => '-', 'color' => '-', 'size' => '-', 'qty' => 1, 'price' => $refundRequest['total'], 'image' => '',
+        } else {
+            $this->steps = [
+                [
+                    'key' => 'submitted',
+                    'label' => __('refund-status.request_submitted'),
+                    'time' => $submittedAt->format('j M, g:i A'),
+                    'status' => 'done',
+                ],
+                [
+                    'key' => 'review',
+                    'label' => __('refund-status.under_review'),
+                    'time' => $submittedAt->format('j M, g:i A'),
+                    'status' => $status === 'under_review' ? 'current' : 'done',
+                ],
+                [
+                    'key' => 'approved',
+                    'label' => __('refund-status.approved'),
+                    'time' => $refund->approved_at
+                        ? $refund->approved_at->format('j M, g:i A')
+                        : __('refund-status.estimated') . ' ' . $submittedAt->copy()->addDays(4)->format('j M'),
+                    'status' => in_array($status, ['approved', 'refunded']) ? 'done' : 'pending',
+                ],
+                [
+                    'key' => 'refunded',
+                    'label' => __('refund-status.refunded'),
+                    'time' => $refund->refunded_at
+                        ? $refund->refunded_at->format('j M, g:i A')
+                        : __('refund-status.estimated') . ' ' . $submittedAt->copy()->addDays(7)->format('j M'),
+                    'status' => $status === 'refunded' ? 'done' : ($status === 'approved' ? 'current' : 'pending'),
+                ],
             ];
-
-            $this->refundDetails = [
-                'method' => $refundRequest['refund_method'] === 'store_credit' ? __('refund-status.store_credit') : __('refund-status.original_payment_method'),
-                'submitted_on' => $submittedAt->format('j F Y, H:i'),
-                'processing_time' => __('refund-status.processing_time_value'),
-            ];
-
-            $this->summary = [
-                'item_price' => $refundRequest['total'],
-                'shipping' => 0,
-                'total' => $refundRequest['total'],
-            ];
-
-            return;
         }
 
-        // Fallback dummy — dipakai kalau halaman diakses langsung tanpa lewat pengajuan refund asli
-        $this->submittedOn = '2 September 2026';
-        $this->reasonLabel = __('refund-status.dummy_reason');
-        $this->reasonDetail = __('refund-status.dummy_reason_detail');
-        $this->photosCount = 2;
-
-        $this->steps = [
-            ['key' => 'submitted', 'label' => __('refund-status.request_submitted'), 'time' => '1 Sep, 10:42 AM', 'status' => 'done'],
-            ['key' => 'review', 'label' => __('refund-status.under_review'), 'time' => '2 Sep, 9:15 AM', 'status' => 'current'],
-            ['key' => 'approved', 'label' => __('refund-status.approved'), 'time' => __('refund-status.estimated') . ' 4 Sep', 'status' => 'pending'],
-            ['key' => 'refunded', 'label' => __('refund-status.refunded'), 'time' => __('refund-status.estimated') . ' 7 Sep', 'status' => 'pending'],
-        ];
-
-        $this->item = [
-            'name' => 'Kids Flannel Shirt', 'color' => 'Black', 'size' => 'L', 'qty' => 1,
-            'price' => 125000, 'image' => '/images/products/flannel-shirt.jpg',
+        $firstItem = $order->items->first();
+        $this->item = $firstItem ? [
+            'name' => $firstItem->name,
+            'color' => $firstItem->color,
+            'size' => $firstItem->size,
+            'qty' => $firstItem->qty,
+            'price' => $firstItem->price * $firstItem->qty,
+            'image' => $firstItem->image,
+        ] : [
+            'name' => '-', 'color' => '-', 'size' => '-', 'qty' => 1, 'price' => $refund->amount, 'image' => '',
         ];
 
         $this->refundDetails = [
-            'method' => __('refund-status.original_payment_method'),
-            'submitted_on' => '2 September 2026, 9:12 AM',
+            'method' => $refund->refund_method === 'store_credit'
+                ? __('refund-status.store_credit')
+                : __('refund-status.original_payment_method'),
+            'submitted_on' => $submittedAt->format('j F Y, H:i'),
             'processing_time' => __('refund-status.processing_time_value'),
         ];
 
-        $this->summary = ['item_price' => 125000, 'shipping' => 0, 'total' => 125000];
+        $this->summary = [
+            'item_price' => $refund->amount,
+            'shipping' => 0,
+            'total' => $refund->amount,
+        ];
     }
 
     public function getDoneCountProperty(): int
     {
         return count(array_filter($this->steps, fn($s) => $s['status'] === 'done'));
+    }
+
+    /**
+     * Lebar garis progres tracker, dibatasi maksimal 100%.
+     * Kalau semua step sudah 'done', garis penuh pas 100%.
+     */
+    public function getProgressPercentProperty(): float
+    {
+        $total = count($this->steps);
+        if ($total <= 1) {
+            return 0;
+        }
+
+        $doneCount = $this->doneCount;
+
+        if ($doneCount >= $total) {
+            return 100;
+        }
+
+        return max(0, (($doneCount - 0.5) / ($total - 1)) * 100);
     }
 };
 ?>
@@ -110,13 +169,15 @@ new class extends Component {
     <div class="rs-status-card">
         <div class="rs-stepper">
             <div class="rs-line">
-                <div class="rs-line-fill" style="width: {{ $this->doneCount > 0 ? (($this->doneCount - 0.5) / (count($steps) - 1)) * 100 : 0 }}%"></div>
+                <div class="rs-line-fill" style="width: {{ $this->progressPercent }}%"></div>
             </div>
 
             @foreach($steps as $step)
                 <div class="rs-step {{ $step['status'] }}">
                     <div class="dot">
-                        @if($step['status'] === 'done')
+                        @if($step['key'] === 'rejected')
+                            <svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                        @elseif($step['status'] === 'done')
                             <svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>
                         @elseif($step['key'] === 'review')
                             <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
@@ -194,7 +255,7 @@ new class extends Component {
 
             <div class="rs-card">
                 <h3>{{ __('refund-status.response_from_team') }}</h3>
-                <div class="rs-response-box">{{ __('refund-status.no_response_yet') }}</div>
+                <div class="rs-response-box">{{ $adminResponse ?: __('refund-status.no_response_yet') }}</div>
             </div>
         </div>
 

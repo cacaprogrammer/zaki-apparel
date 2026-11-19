@@ -2,11 +2,18 @@
 
 use Livewire\Component;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 
 new class extends Component {
     public string $email = '';
     public string $password = '';
     public bool $remember = false;
+
+    protected function throttleKey(): string
+    {
+        return 'login|' . Str::lower($this->email) . '|' . request()->ip();
+    }
 
     public function login(): void
     {
@@ -19,14 +26,25 @@ new class extends Component {
             'password.required' => __('auth.validation.password_required'),
         ]);
 
+        $key = $this->throttleKey();
+
+        if (RateLimiter::tooManyAttempts($key, 5)) {
+            $this->addError('email', __('auth.validation.throttle', [
+                'seconds' => RateLimiter::availableIn($key),
+            ]));
+            return;
+        }
+
         if (! Auth::attempt($credentials, $this->remember)) {
+            RateLimiter::hit($key, 60);
             $this->addError('email', __('auth.validation.failed'));
             return;
         }
 
+        RateLimiter::clear($key);
         session()->regenerate();
 
-        $this->redirect('/', navigate: false);
+        $this->redirect(Auth::user()->isAdmin() ? route('admin.dashboard') : '/', navigate: false);
     }
 }; ?>
 
@@ -39,6 +57,10 @@ new class extends Component {
     <div class="form-box">
         <h2>{{ __('auth.login_title') }}</h2>
         <div class="sub">{{ __('auth.login_subtitle') }}</div>
+
+        @if(session('registered'))
+            <div class="alert-success">{{ __('auth.registered_success') }}</div>
+        @endif
 
         <form wire:submit="login">
             <div class="field">
@@ -76,17 +98,17 @@ new class extends Component {
         <div class="divider-row"><span class="line"></span><span>{{ __('auth.or_continue_with') }}</span><span class="line"></span></div>
 
         <div class="social-row">
-            <button type="button" class="social-btn">
+            <button type="button" class="social-btn" disabled title="{{ __('admin-auth.not_yet_available') }}">
                 <svg viewBox="0 0 24 24"><path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.4-1.7 4.1-5.5 4.1-3.3 0-6-2.7-6-6.2s2.7-6.2 6-6.2c1.9 0 3.1.8 3.9 1.5l2.6-2.5C16.9 3.1 14.7 2 12 2 6.9 2 2.7 6.1 2.7 11.2S6.9 21 12 21c6.3 0 9-4.4 9-9.6 0-.6-.1-1.1-.2-1.6H12z"/></svg>
                 Google
             </button>
-            <button type="button" class="social-btn">
+            <button type="button" class="social-btn" disabled title="{{ __('admin-auth.not_yet_available') }}">
                 <svg viewBox="0 0 24 24"><path fill="#1877F2" d="M22 12a10 10 0 1 0-11.6 9.9v-7H7.9V12h2.5V9.8c0-2.5 1.5-3.9 3.8-3.9 1.1 0 2.2.2 2.2.2v2.5h-1.2c-1.2 0-1.6.8-1.6 1.6V12h2.8l-.4 2.9h-2.4v7A10 10 0 0 0 22 12z"/></svg>
                 Facebook
             </button>
         </div>
 
         <div class="sub" style="margin-top:24px; margin-bottom:0;">{{ __('auth.no_account') }} <a href="{{ route('register') }}">{{ __('auth.register_link') }}</a></div>
-        <div class="admin-link">{{ __('auth.admin_question') }} <a href="#">{{ __('auth.admin_link') }}</a></div>
+        <div class="admin-link">{{ __('auth.admin_question') }} <a href="{{ route('admin.login') }}">{{ __('auth.admin_link') }}</a></div>
     </div>
 </div>

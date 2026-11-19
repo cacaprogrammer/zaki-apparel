@@ -166,3 +166,61 @@
 .btn-back-home:hover{ border-color:var(--ink); }
 .btn-track-order{ background:var(--ink); border:1.5px solid var(--ink); color:#fff; }
 .btn-track-order:hover{ background:#000; }
+
+/* ---------- PAYMENT ---------- */
+.payment-note{
+  display:flex; align-items:center; gap:7px; font-size:11.5px; color:var(--muted); margin-bottom:18px;
+}
+.payment-note svg{ width:13px; height:13px; stroke:currentColor; fill:none; stroke-width:2; flex-shrink:0; }
+
+/* [FIX] Pengganti .payment-grid — badge info metode pembayaran, bukan lagi
+   pilihan yang bisa diklik, karena Midtrans Snap sudah menampilkan semua
+   pilihan metode di popup-nya sendiri. */
+.payment-icons-preview{
+  display:flex; flex-wrap:wrap; gap:8px;
+}
+.payment-icons-preview span{
+  font-size:11.5px; font-weight:700; color:var(--ink);
+  background:var(--cream); border:1px solid var(--line); border-radius:999px;
+  padding:7px 14px;
+}
+
+.payment-grid{ display:grid; grid-template-columns: repeat(3, 1fr); gap:12px; }
+.payment-option{
+  display:flex; flex-direction:column; align-items:center; gap:10px; border:1.5px solid var(--line); border-radius:10px;
+  padding:18px 10px; cursor:pointer; transition: all .15s;
+}
+.payment-option.active{ border-color:var(--gold); background: rgba(201,152,46,0.06); }
+.payment-option-icon{
+  width:38px; height:38px; border-radius:9px; background:rgba(201,152,46,0.12);
+  display:flex; align-items:center; justify-content:center;
+}
+.payment-option-icon svg{ width:18px; height:18px; stroke:var(--gold-deep); fill:none; stroke-width:1.8; }
+.payment-option span{ font-size:11.5px; font-weight:700; color:var(--ink); text-align:center; }
+/* ============================================================
+   DAFTAR PROMO DI CHECKOUT — tambahan untuk checkout.css
+   (tempel di akhir file)
+   ============================================================ */
+.promo-list{ margin:14px 0 4px; }
+.promo-list-title{
+  font-size:11px; font-weight:700; letter-spacing:0.5px; text-transform:uppercase;
+  color:var(--muted); margin-bottom:8px;
+}
+.promo-item{
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+  padding:11px 12px; margin-bottom:8px; border:1.5px dashed var(--gold); border-radius:10px;
+  background:rgba(201,152,46,0.08);
+}
+.promo-item.applied{ border-style:solid; border-color:#3E9A57; background:rgba(62,154,87,0.10); }
+.promo-item.locked{ border-color:var(--line); background:#fff; }
+.promo-item-body{ min-width:0; }
+.promo-item-code{ font-size:12.5px; font-weight:800; letter-spacing:0.6px; color:var(--ink); }
+.promo-item-desc{ font-size:11.5px; font-weight:600; color:var(--ink); margin-top:2px; }
+.promo-item-meta{ font-size:10.5px; color:var(--muted); margin-top:3px; line-height:1.5; }
+.promo-item-note{ font-size:10.5px; color:#B3261E; margin-top:3px; line-height:1.5; }
+.order-summary .promo-item button{
+  flex-shrink:0; width:auto; background:var(--ink); color:#fff; border:none; border-radius:7px;
+  padding:8px 14px; font-size:11px; font-weight:700; letter-spacing:0.3px; text-transform:uppercase; cursor:pointer;
+}
+.order-summary .promo-item button:disabled{ background:#CFCABD; cursor:not-allowed; }
+.promo-item-badge{ flex-shrink:0; font-size:11px; font-weight:700; color:#2F6B3E; }

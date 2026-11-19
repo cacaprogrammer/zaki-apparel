@@ -74,3 +74,77 @@
   .address-card .text{ padding-right:0; }
   .address-edit-btn{ position:static; margin-top:10px; display:inline-block; }
 }
+/* ============================================================
+   ADDRESS — tambahan untuk address.css (fitur Default Address)
+   Tempel di akhir file address.css yang sudah ada.
+   ============================================================ */
+
+.address-card.is-default{ border-color: var(--gold); }
+
+.address-default-badge{
+  display:inline-flex; align-items:center; gap:4px; background:rgba(62,154,87,0.14); color:#3E9A57;
+  font-size:9.5px; font-weight:700; letter-spacing:0.4px; text-transform:uppercase;
+  padding:4px 10px 4px 8px; border-radius:20px; margin-bottom:8px; margin-left:6px;
+}
+.address-default-badge svg{ width:11px; height:11px; stroke:currentColor; fill:none; stroke-width:3; }
+
+/* Card sekarang pakai baris tombol di bawah (bukan tombol absolute di pojok),
+   jadi hilangkan reserved padding-right lama pada teks. */
+.address-card .text{ padding-right:0; }
+
+.address-card-actions{ display:flex; gap:16px; margin-top:12px; flex-wrap:wrap; align-items:center; }
+
+.address-use-btn{
+  background:var(--ink); color:#fff; border:none; border-radius:7px; padding:7px 16px;
+  font-size:10.5px; font-weight:700; letter-spacing:0.4px; text-transform:uppercase; cursor:pointer;
+}
+.address-use-btn:hover{ background:#000; }
+
+.address-edit-btn-inline{
+  background:#fff; border:1.5px solid var(--line); color:var(--ink); border-radius:7px; padding:7px 16px;
+  font-size:10.5px; font-weight:700; letter-spacing:0.4px; text-transform:uppercase; cursor:pointer;
+}
+.address-edit-btn-inline:hover{ border-color:var(--gold); }
+
+.address-delete-btn-inline{
+  background:none; border:none; color:var(--muted); font-size:10.5px; font-weight:700;
+  letter-spacing:0.3px; cursor:pointer; padding:7px 4px;
+}
+.address-delete-btn-inline:hover{ color:#B3261E; }
+/* ============================================================
+   ADDRESS — tambahan untuk address.css (fitur Default Address)
+   Tempel di akhir file address.css yang sudah ada.
+   ============================================================ */
+
+.address-card.is-default{ border-color: var(--gold); }
+
+.address-default-badge{
+  display:inline-flex; align-items:center; gap:4px; background:rgba(62,154,87,0.14); color:#3E9A57;
+  font-size:9.5px; font-weight:700; letter-spacing:0.4px; text-transform:uppercase;
+  padding:4px 10px 4px 8px; border-radius:20px; margin-bottom:8px; margin-left:6px;
+}
+.address-default-badge svg{ width:11px; height:11px; stroke:currentColor; fill:none; stroke-width:3; }
+
+/* Card sekarang pakai baris tombol di bawah (bukan tombol absolute di pojok),
+   jadi hilangkan reserved padding-right lama pada teks. */
+.address-card .text{ padding-right:0; }
+
+.address-card-actions{ display:flex; gap:16px; margin-top:12px; flex-wrap:wrap; align-items:center; }
+
+.address-use-btn{
+  background:var(--ink); color:#fff; border:none; border-radius:7px; padding:7px 16px;
+  font-size:10.5px; font-weight:700; letter-spacing:0.4px; text-transform:uppercase; cursor:pointer;
+}
+.address-use-btn:hover{ background:#000; }
+
+.address-edit-btn-inline{
+  background:#fff; border:1.5px solid var(--line); color:var(--ink); border-radius:7px; padding:7px 16px;
+  font-size:10.5px; font-weight:700; letter-spacing:0.4px; text-transform:uppercase; cursor:pointer;
+}
+.address-edit-btn-inline:hover{ border-color:var(--gold); }
+
+.address-delete-btn-inline{
+  background:none; border:none; color:var(--muted); font-size:10.5px; font-weight:700;
+  letter-spacing:0.3px; cursor:pointer; padding:7px 4px;
+}
+.address-delete-btn-inline:hover{ color:#B3261E; }

@@ -2,6 +2,9 @@
 
 use Livewire\Component;
 use Livewire\WithFileUploads;
+use Illuminate\Support\Facades\Auth;
+use App\Models\Order;
+use App\Models\RefundRequest;
 
 new class extends Component {
     use WithFileUploads;
@@ -21,6 +24,22 @@ new class extends Component {
     public array $reasons = [];
     public array $refundMethods = [];
 
+    /**
+     * Ambil order dari database berdasarkan nomor order di URL,
+     * sekaligus pastikan order itu milik user yang sedang login.
+     */
+    protected function findOrder(): Order
+    {
+        $order = Order::with('items')
+            ->where('order_number', ltrim($this->orderId, '#'))
+            ->first();
+
+        abort_if(!$order, 404);
+        abort_if($order->user_id !== Auth::id(), 403);
+
+        return $order;
+    }
+
     public function mount(string $orderId): void
     {
         $this->orderId = $orderId;
@@ -34,22 +53,27 @@ new class extends Component {
             'other' => __('refund-request.reason_other'),
         ];
 
-        $realOrder = session('last_order_' . $orderId);
+        $order = $this->findOrder();
+        $this->orderId = $order->order_number;
 
-        if ($realOrder) {
-            $status = $realOrder['status'] ?? 'processing';
-            $this->eligible = in_array($status, ['completed', 'delivered']);
-            $this->placedOn = \Carbon\Carbon::parse($realOrder['placed_at'])->translatedFormat('j M Y');
-            $this->items = $realOrder['items'];
+        // Kalau order ini sudah pernah diajukan refund, langsung arahkan ke halaman status-nya
+        if (RefundRequest::where('order_id', $order->id)->exists()) {
+            $this->redirect(route('refund.status', $this->orderId));
             return;
         }
 
-        // Fallback dummy — dipakai kalau halaman diakses langsung tanpa lewat order asli
-        $this->eligible = true;
-        $this->placedOn = '1 Sep 2026';
-        $this->items = [
-            ['id' => 1, 'name' => 'Kids Short-Sleeve School Shirt', 'color' => 'Black', 'size' => 'L', 'qty' => 1, 'price' => 125000, 'image' => '/images/products/school-shirt.jpg'],
-        ];
+        $this->eligible = $order->status === 'delivered';
+        $this->placedOn = $order->created_at->translatedFormat('j M Y');
+
+        $this->items = $order->items->map(fn($item) => [
+            'id' => $item->product_id,
+            'name' => $item->name,
+            'color' => $item->color,
+            'size' => $item->size,
+            'qty' => $item->qty,
+            'price' => $item->price,
+            'image' => $item->image,
+        ])->toArray();
     }
 
     public function getRefundTotalProperty(): int
@@ -75,22 +99,37 @@ new class extends Component {
     public function submitRequest(): void
     {
         $this->validate([
-            'reason' => 'required',
+            'reason' => 'required|in:damaged,not_as_described,wrong_item,changed_mind,wrong_size,other',
+            'refundMethod' => 'required|in:original,store_credit',
             'photos' => 'nullable|array|max:5',
             'photos.*' => 'image|max:4096',
         ]);
 
-        // NOTE: belum ada tabel refund_requests di database.
-        // Untuk sekarang cuma disimpan sementara ke session sebagai bukti alur sudah jalan.
-        session(['refund_request_' . $this->orderId => [
+        // Data order dibaca ulang dari database (bukan dari state halaman),
+        // supaya nominal refund dan hak akses tidak bisa dimanipulasi dari browser.
+        $order = $this->findOrder();
+        abort_if($order->status !== 'delivered', 403);
+
+        if (RefundRequest::where('order_id', $order->id)->exists()) {
+            $this->redirect(route('refund.status', $order->order_number));
+            return;
+        }
+
+        $photoPaths = collect($this->photos)
+            ->map(fn($photo) => $photo->store('refund-photos', 'public'))
+            ->values()
+            ->all();
+
+        RefundRequest::create([
+            'order_id' => $order->id,
+            'user_id' => Auth::id(),
             'reason' => $this->reason,
-            'reason_label' => $this->reasons[$this->reason] ?? $this->reason,
-            'detail' => $this->additionalDetail,
+            'detail' => trim($this->additionalDetail) !== '' ? $this->additionalDetail : null,
             'refund_method' => $this->refundMethod,
-            'photos_count' => count($this->photos),
-            'total' => $this->refundTotal,
-            'submitted_at' => now()->toDateTimeString(),
-        ]]);
+            'photos' => $photoPaths,
+            'amount' => $order->items->sum(fn($item) => $item->price * $item->qty),
+            'status' => 'under_review',
+        ]);
 
         $this->showSuccessModal = true;
     }

@@ -33,4 +33,9 @@ return [
     'must_agree' => 'You must agree to the Terms of Service and Privacy Policy.',
     'password_mismatch' => 'Password confirmation does not match.',
     'not_yet_available' => 'Not yet available',
+    'admin_code' => 'Admin Registration Code',
+    'admin_code_placeholder' => 'Enter the admin code',
+    'admin_code_invalid' => 'The admin registration code is incorrect.',
+    'admin_code_not_configured' => 'Admin registration is not enabled on this server.',
+    'too_many_attempts' => 'Too many attempts. Please try again in :seconds seconds.',
 ];
