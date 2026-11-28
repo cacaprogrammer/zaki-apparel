@@ -553,7 +553,7 @@ button{ font-family:inherit; cursor:pointer; }
 .admin-table tbody tr.admin-row-muted td:not(:last-child){ opacity:.55; }
 /* ============================================================
    MANAGE CHAT — tambahan untuk admin.css
-   (tempel di akhir file admin.css yang sudah ada)
+   (REVISI TAMPILAN: tinggi kotak chat, bubble, scrollbar, input)
    ============================================================ */
 
 /* Lencana jumlah pesan belum dibaca di menu sidebar */
@@ -563,15 +563,29 @@ button{ font-family:inherit; cursor:pointer; }
   font-size:11px; font-weight:700; display:inline-flex; align-items:center; justify-content:center;
 }
 
+/* Halaman chat: kurangi ruang kosong di bawah supaya kotak chat muat di layar */
+.admin-content:has(.admin-chat-shell){ padding-bottom:24px; }
+
 /* Dua panel: daftar percakapan + isi percakapan */
 .admin-chat-shell{
-  display:grid; grid-template-columns:340px 1fr; height:calc(100vh - 230px); min-height:520px;
+  display:grid; grid-template-columns:320px 1fr;
+  height:calc(100vh - 230px); min-height:360px;
   background:var(--surface); border:1px solid var(--line); border-radius:14px; overflow:hidden;
   box-shadow:0 1px 2px rgba(32,30,26,0.04);
 }
 
-.admin-chat-list{ border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0; }
+/* Scrollbar tipis berwarna emas (daftar + isi pesan) */
+.admin-chat-list-body, .admin-chat-messages{
+  scrollbar-width:thin; scrollbar-color:var(--gold) transparent;
+}
+.admin-chat-list-body::-webkit-scrollbar, .admin-chat-messages::-webkit-scrollbar{ width:6px; }
+.admin-chat-list-body::-webkit-scrollbar-track, .admin-chat-messages::-webkit-scrollbar-track{ background:transparent; }
+.admin-chat-list-body::-webkit-scrollbar-thumb, .admin-chat-messages::-webkit-scrollbar-thumb{ background:var(--gold); border-radius:999px; }
+.admin-chat-list-body::-webkit-scrollbar-thumb:hover, .admin-chat-messages::-webkit-scrollbar-thumb:hover{ background:var(--gold-deep); }
+
+.admin-chat-list{ border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0; background:var(--surface); }
 .admin-chat-list-head{ padding:16px; border-bottom:1px solid var(--line); }
+.admin-chat-list-head .admin-search-box{ background:var(--surface-2); border-radius:999px; padding:10px 16px; }
 .admin-chat-list-body{ flex:1; overflow-y:auto; min-height:0; }
 .admin-chat-note{ padding:30px 20px; text-align:center; font-size:12.5px; color:var(--muted); line-height:1.6; }
 
@@ -583,10 +597,10 @@ button{ font-family:inherit; cursor:pointer; }
 .admin-chat-item:hover{ background:var(--surface-2); }
 .admin-chat-item.active{ background:var(--gold-soft); border-left-color:var(--gold); }
 .admin-chat-avatar{
-  width:40px; height:40px; border-radius:50%; background:var(--surface-2); color:var(--gold-deep);
+  width:40px; height:40px; border-radius:50%; background:var(--gold-soft); color:var(--gold-deep);
   display:flex; align-items:center; justify-content:center; font-size:14px; font-weight:700; flex-shrink:0;
 }
-.admin-chat-item.active .admin-chat-avatar{ background:#fff; }
+.admin-chat-item.active .admin-chat-avatar{ background:var(--gold); color:var(--black); }
 .admin-chat-item .txt{ flex:1; min-width:0; }
 .admin-chat-item .top{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:4px; }
 .admin-chat-item .name{ font-size:13px; font-weight:700; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -600,35 +614,44 @@ button{ font-family:inherit; cursor:pointer; }
 
 /* Isi percakapan */
 .admin-chat-thread{ display:flex; flex-direction:column; min-height:0; min-width:0; }
-.admin-chat-thread-head{ display:flex; align-items:center; gap:12px; padding:14px 24px; border-bottom:1px solid var(--line); }
+.admin-chat-thread-head{ display:flex; align-items:center; gap:12px; padding:14px 24px; border-bottom:1px solid var(--line); background:var(--surface); }
 .admin-chat-thread-head .name{ font-size:14px; font-weight:700; color:var(--ink); }
 .admin-chat-thread-head .email{ font-size:11.5px; color:var(--muted); margin-top:2px; }
 
 .admin-chat-messages{
-  flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column; gap:12px;
-  padding:20px 24px; background:var(--bg); scroll-behavior:smooth;
+  flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column; gap:10px;
+  padding:20px 24px; background:#FBF8F2; scroll-behavior:smooth;
 }
-.admin-chat-date-sep{ display:flex; align-items:center; gap:12px; margin:4px 0; }
+.admin-chat-date-sep{ display:flex; align-items:center; gap:12px; margin:8px 0 2px; }
 .admin-chat-date-sep::before, .admin-chat-date-sep::after{ content:''; flex:1; height:1px; background:var(--line); }
-.admin-chat-date-sep span{ font-size:10.5px; color:var(--muted); font-weight:600; letter-spacing:0.3px; }
+.admin-chat-date-sep span{
+  font-size:10.5px; color:var(--muted); font-weight:600; letter-spacing:0.3px;
+  background:var(--surface); border:1px solid var(--line); border-radius:999px; padding:3px 12px;
+}
 
-.admin-chat-bubble{ max-width:68%; padding:10px 14px; border-radius:12px; font-size:13px; line-height:1.5; }
-.admin-chat-bubble.from-customer{ align-self:flex-start; background:var(--surface); border:1px solid var(--line); color:var(--ink); border-bottom-left-radius:4px; }
-.admin-chat-bubble.from-admin{ align-self:flex-end; background:var(--gold); color:var(--black); border-bottom-right-radius:4px; }
+.admin-chat-bubble{ max-width:68%; padding:10px 14px; border-radius:16px; font-size:13px; line-height:1.55; }
+.admin-chat-bubble.from-customer{
+  align-self:flex-start; background:var(--surface); border:1px solid var(--line); color:var(--ink);
+  border-bottom-left-radius:4px; box-shadow:0 1px 2px rgba(0,0,0,.04);
+}
+.admin-chat-bubble.from-admin{
+  align-self:flex-end; background:var(--black); color:#fff; border-bottom-right-radius:4px;
+}
 .admin-chat-bubble .text{ white-space:pre-wrap; word-break:break-word; }
-.admin-chat-bubble .time{ display:block; font-size:10px; opacity:0.65; margin-top:5px; }
-.admin-chat-bubble.from-admin .time{ text-align:right; }
+.admin-chat-bubble .time{ display:block; font-size:10px; margin-top:5px; color:var(--muted); }
+.admin-chat-bubble.from-admin .time{ text-align:right; color:rgba(255,255,255,.6); }
 .admin-chat-bubble .tick{ margin-left:4px; letter-spacing:-1px; }
-.admin-chat-bubble .tick.read{ opacity:1; font-weight:700; }
+.admin-chat-bubble .tick.read{ color:var(--gold); font-weight:700; }
 
 .admin-chat-input-row{ display:flex; gap:10px; padding:14px 24px; border-top:1px solid var(--line); background:var(--surface); }
 .admin-chat-input-row input{
-  flex:1; border:1px solid var(--line); background:var(--surface-2); border-radius:10px; padding:12px 14px;
-  font-size:13px; font-family:inherit; color:var(--ink); outline:none; transition:border-color .15s;
+  flex:1; border:1.5px solid var(--line); background:var(--surface); border-radius:999px; padding:12px 18px;
+  font-size:13px; font-family:inherit; color:var(--ink); outline:none; transition:border-color .15s, box-shadow .15s;
 }
-.admin-chat-input-row input:focus{ border-color:var(--gold); }
+.admin-chat-input-row input:focus{ border-color:var(--gold); box-shadow:0 0 0 3px var(--gold-soft); }
+.admin-chat-input-row .admin-btn-primary{ border-radius:999px; padding:0 26px; }
 
-.admin-chat-blank{ flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; padding:40px; text-align:center; }
+.admin-chat-blank{ flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; padding:40px; text-align:center; background:#FBF8F2; }
 .admin-chat-blank .icon-box{ width:52px; height:52px; border-radius:50%; background:var(--gold-soft); display:flex; align-items:center; justify-content:center; }
 .admin-chat-blank .icon-box svg{ width:22px; height:22px; stroke:var(--gold-deep); fill:none; stroke-width:1.8; }
 .admin-chat-blank p{ font-size:13px; color:var(--muted); max-width:280px; line-height:1.6; margin:0; }

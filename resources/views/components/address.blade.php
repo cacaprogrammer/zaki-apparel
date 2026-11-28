@@ -1,8 +1,12 @@
 <?php
 
 use Livewire\Component;
+use Livewire\Attributes\Locked;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 use App\Models\Address;
+use App\Services\RajaOngkirService;
 
 new class extends Component {
     public bool $showLogoutModal = false;
@@ -22,6 +26,18 @@ new class extends Component {
     public string $formFullAddress = '';
     public string $formCity = '';
     public string $formPostalCode = '';
+
+    // Lokasi tujuan (untuk hitung ongkir). [Locked] supaya tidak bisa diubah dari browser;
+    // satu-satunya jalan mengisinya adalah memilih hasil pencarian lewat chooseDestination().
+    public string $destQuery = '';
+    #[Locked]
+    public array $destResults = [];
+    #[Locked]
+    public ?int $formDestinationId = null;
+    #[Locked]
+    public ?string $formDestinationLabel = null;
+    public ?string $destError = null;
+    public bool $destSearched = false;
 
     public function mount(): void
     {
@@ -68,6 +84,16 @@ new class extends Component {
         return Auth::check() ? Auth::user()->unreadNotifications()->count() : 0;
     }
 
+    protected function resetDestinationState(): void
+    {
+        $this->destQuery = '';
+        $this->destResults = [];
+        $this->formDestinationId = null;
+        $this->formDestinationLabel = null;
+        $this->destError = null;
+        $this->destSearched = false;
+    }
+
     public function openAddForm(): void
     {
         $this->editingId = null;
@@ -77,6 +103,7 @@ new class extends Component {
         $this->formFullAddress = '';
         $this->formCity = '';
         $this->formPostalCode = '';
+        $this->resetDestinationState();
         $this->showForm = true;
     }
 
@@ -94,6 +121,11 @@ new class extends Component {
         $this->formFullAddress = $address['full_address'];
         $this->formCity = $address['city'];
         $this->formPostalCode = $address['postal_code'];
+
+        $this->resetDestinationState();
+        $this->formDestinationId = !empty($address['destination_id']) ? (int) $address['destination_id'] : null;
+        $this->formDestinationLabel = $address['destination_label'] ?? null;
+
         $this->showForm = true;
     }
 
@@ -101,11 +133,82 @@ new class extends Component {
     {
         $this->showForm = false;
         $this->editingId = null;
+        $this->resetDestinationState();
+    }
+
+    /**
+     * Dipanggil otomatis setiap kali kolom pencarian lokasi berubah.
+     */
+    public function updatedDestQuery(): void
+    {
+        $this->destError = null;
+        $this->destResults = [];
+        $this->destSearched = false;
+
+        $keyword = trim($this->destQuery);
+
+        if (mb_strlen($keyword) < 3) {
+            return;
+        }
+
+        // Batasi pencarian supaya API tidak dibanjiri.
+        $key = 'dest-search|' . Auth::id();
+
+        if (RateLimiter::tooManyAttempts($key, 30)) {
+            $this->destError = __('shipping.too_many', [
+                'seconds' => RateLimiter::availableIn($key),
+            ]);
+            return;
+        }
+
+        RateLimiter::hit($key, 60);
+
+        $this->destResults = app(RajaOngkirService::class)->searchDestination($keyword);
+        $this->destSearched = true;
+    }
+
+    public function chooseDestination(int $id): void
+    {
+        $row = collect($this->destResults)->firstWhere('id', $id);
+
+        if (!$row) {
+            return;
+        }
+
+        $this->formDestinationId = (int) $row['id'];
+        $this->formDestinationLabel = (string) $row['label'];
+
+        // Kota dan kode pos ikut terisi otomatis dari lokasi yang dipilih.
+        $this->formCity = Str::title(Str::lower((string) ($row['city'] ?? '')));
+        $this->formPostalCode = (string) ($row['zip'] ?? '');
+
+        $this->destQuery = '';
+        $this->destResults = [];
+        $this->destSearched = false;
+        $this->destError = null;
+    }
+
+    public function clearDestination(): void
+    {
+        $this->formDestinationId = null;
+        $this->formDestinationLabel = null;
+        $this->destQuery = '';
+        $this->destResults = [];
+        $this->destSearched = false;
+        $this->destError = null;
     }
 
     public function saveAddress(): void
     {
-        if (trim($this->formName) === '' || trim($this->formPhone) === '' || trim($this->formFullAddress) === '' || trim($this->formCity) === '' || trim($this->formPostalCode) === '') {
+        $this->destError = null;
+
+        if (trim($this->formName) === '' || trim($this->formPhone) === '' || trim($this->formFullAddress) === '') {
+            return;
+        }
+
+        // Lokasi harus dipilih dari hasil pencarian (kota & kode pos terisi otomatis darinya).
+        if (!$this->formDestinationId || trim($this->formCity) === '' || trim($this->formPostalCode) === '') {
+            $this->destError = __('shipping.destination_required');
             return;
         }
 
@@ -116,6 +219,8 @@ new class extends Component {
             'full_address' => $this->formFullAddress,
             'city' => $this->formCity,
             'postal_code' => $this->formPostalCode,
+            'destination_id' => $this->formDestinationId,
+            'destination_label' => $this->formDestinationLabel,
         ];
 
         if ($this->editingId !== null) {
@@ -136,6 +241,7 @@ new class extends Component {
 
         $this->showForm = false;
         $this->editingId = null;
+        $this->resetDestinationState();
 
         $this->loadAddresses();
     }
@@ -265,6 +371,10 @@ new class extends Component {
                         <div class="name">{{ $address['name'] }}</div>
                         <div class="text">{{ $address['full_address'] }}, {{ $address['city'] }} {{ $address['postal_code'] }} · {{ $address['phone'] }}</div>
 
+                        @if(empty($address['destination_id']))
+                            <div class="address-dest-warning">{{ __('shipping.address_needs_destination') }}</div>
+                        @endif
+
                         <div class="address-card-actions">
                             @if(!$address['is_default'])
                                 <button type="button" class="address-use-btn" wire:click="setDefault({{ $address['id'] }})">
@@ -296,14 +406,10 @@ new class extends Component {
                             <input type="text" wire:model="formName" placeholder="{{ __('address.full_name_placeholder') }}">
                         </div>
                     </div>
-                    <div class="address-field-row">
+                    <div class="address-field-row" style="grid-template-columns: 1fr;">
                         <div class="address-field">
                             <label>{{ __('address.phone_number') }}</label>
                             <input type="text" wire:model="formPhone" placeholder="+62 xxx xxxx xxxx">
-                        </div>
-                        <div class="address-field">
-                            <label>{{ __('address.city') }}</label>
-                            <input type="text" wire:model="formCity" placeholder="Malang">
                         </div>
                     </div>
                     <div class="address-field-row" style="grid-template-columns: 1fr;">
@@ -312,10 +418,35 @@ new class extends Component {
                             <textarea wire:model="formFullAddress" placeholder="{{ __('address.full_address_placeholder') }}"></textarea>
                         </div>
                     </div>
+
+                    {{-- LOKASI TUJUAN: dipilih dari hasil pencarian, kota & kode pos ikut terisi otomatis --}}
                     <div class="address-field-row" style="grid-template-columns: 1fr;">
                         <div class="address-field">
-                            <label>{{ __('address.postal_code') }}</label>
-                            <input type="text" wire:model="formPostalCode" placeholder="65141">
+                            <label>{{ __('shipping.destination_label') }}</label>
+
+                            @if($formDestinationId)
+                                <div class="dest-selected">
+                                    <span>{{ $formDestinationLabel }}</span>
+                                    <button type="button" class="dest-change-btn" wire:click="clearDestination">{{ __('shipping.change') }}</button>
+                                </div>
+                            @else
+                                <input type="text" wire:model.live.debounce.500ms="destQuery" placeholder="{{ __('shipping.search_placeholder') }}" autocomplete="off">
+                                <div class="dest-hint">{{ __('shipping.search_hint') }}</div>
+
+                                @if(!empty($destResults))
+                                    <div class="dest-results">
+                                        @foreach($destResults as $row)
+                                            <button type="button" class="dest-result" wire:key="dest-{{ $row['id'] }}" wire:click="chooseDestination({{ $row['id'] }})">{{ $row['label'] }}</button>
+                                        @endforeach
+                                    </div>
+                                @elseif($destSearched)
+                                    <div class="dest-empty">{{ __('shipping.no_results') }}</div>
+                                @endif
+                            @endif
+
+                            @if($destError)
+                                <div class="dest-error">{{ $destError }}</div>
+                            @endif
                         </div>
                     </div>
 

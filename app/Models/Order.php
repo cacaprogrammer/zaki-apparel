@@ -13,6 +13,8 @@ class Order extends Model
         'user_id', 'order_number', 'status', 'payment_status',
         'subtotal', 'shipping_cost', 'tax', 'discount', 'promo_id', 'promo_code', 'total',
         'shipping_method', 'payment_method', 'snap_token', 'tracking_number',
+        'shipping_courier', 'shipping_service', 'shipping_destination_id',
+        'shipping_destination_label', 'shipping_weight', 'komerce_order_no',
         'shipping_name', 'shipping_phone', 'shipping_address',
         'processing_at', 'shipped_at', 'delivered_at', 'cancelled_at', 'paid_at',
     ];
@@ -28,6 +30,8 @@ class Order extends Model
         'tax' => 'integer',
         'discount' => 'integer',
         'total' => 'integer',
+        'shipping_destination_id' => 'integer',
+        'shipping_weight' => 'float',
     ];
 
     public function user()

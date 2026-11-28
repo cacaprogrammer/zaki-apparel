@@ -2,6 +2,7 @@
 
 use Livewire\Component;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use App\Models\Order;
 use App\Notifications\OrderStatusNotification;
 
@@ -9,6 +10,11 @@ new class extends Component {
     public Order $order;
     public string $status = '';
     public bool $justSaved = false;
+
+    // Nomor resi yang diketik admin.
+    public string $trackingInput = '';
+    public bool $trackingSaved = false;
+    public ?string $trackingError = null;
 
     public function mount(string $orderNumber): void
     {
@@ -19,6 +25,58 @@ new class extends Component {
             ->firstOrFail();
 
         $this->status = $this->order->status;
+        $this->trackingInput = (string) $this->order->tracking_number;
+    }
+
+    /**
+     * Admin memasukkan nomor resi dari kurir. Hanya untuk pesanan yang sudah dibayar dan
+     * belum selesai: tidak untuk pending, dibatalkan, atau sudah diterima. Dikunci di server.
+     */
+    public function saveTracking(): void
+    {
+        abort_if(!auth()->user()->isAdmin(), 403);
+        abort_if($this->order->status === 'pending', 403);
+
+        $this->trackingSaved = false;
+        $this->trackingError = null;
+        $this->justSaved = false;
+
+        $this->order->refresh();
+
+        if ($this->order->status === 'cancelled') {
+            $this->trackingError = __('admin-shipping.cannot_edit_cancelled');
+            return;
+        }
+
+        if ($this->order->status === 'delivered') {
+            $this->trackingError = __('admin-shipping.cannot_edit_delivered');
+            return;
+        }
+
+        // Rapikan dulu: tanpa spasi di pinggir, huruf besar semua.
+        $this->trackingInput = strtoupper(trim($this->trackingInput));
+
+        $this->validate([
+            'trackingInput' => [
+                'required',
+                'string',
+                'min:5',
+                'max:40',
+                'regex:/^[A-Za-z0-9\-]+$/',
+                Rule::unique('orders', 'tracking_number')->ignore($this->order->id),
+            ],
+        ], [
+            'trackingInput.required' => __('admin-shipping.tracking_required'),
+            'trackingInput.min' => __('admin-shipping.tracking_min'),
+            'trackingInput.max' => __('admin-shipping.tracking_max'),
+            'trackingInput.regex' => __('admin-shipping.tracking_format'),
+            'trackingInput.unique' => __('admin-shipping.tracking_taken'),
+        ]);
+
+        $this->order->update(['tracking_number' => $this->trackingInput]);
+        $this->order->refresh();
+
+        $this->trackingSaved = true;
     }
 
     /**
@@ -31,14 +89,27 @@ new class extends Component {
      * dropdown/tombol berhasil dimunculkan lewat cara lain (mis. request
      * Livewire dipalsukan), order yang masih pending tetap tidak bisa
      * diubah statusnya.
+     *
+     * Status Dikirim/Diterima juga dikunci di server: nomor resi wajib sudah tersimpan.
      */
     public function saveStatus(): void
     {
         abort_if($this->order->status === 'pending', 403);
 
+        $this->trackingSaved = false;
+        $this->trackingError = null;
+
         $this->validate([
             'status' => 'required|in:processing,shipped,delivered,cancelled',
         ]);
+
+        // Resi wajib sebelum status berubah ke Dikirim atau Diterima.
+        $this->order->refresh();
+
+        if (in_array($this->status, ['shipped', 'delivered'], true) && empty($this->order->tracking_number)) {
+            $this->addError('status', __('admin-shipping.resi_required'));
+            return;
+        }
 
         $previousStatus = $this->order->status;
 
@@ -237,6 +308,11 @@ new class extends Component {
                     <div class="admin-summary-row"><span class="lbl">{{ __('order-detail.subtotal') }}</span><span>Rp {{ number_format($order->subtotal, 0, ',', '.') }}</span></div>
                     <div class="admin-summary-row"><span class="lbl">{{ __('order-detail.shipping') }}</span><span>{{ $order->shipping_cost > 0 ? 'Rp ' . number_format($order->shipping_cost, 0, ',', '.') : __('order-detail.free') }}</span></div>
 
+                    {{-- Baris Pajak: hanya tampil untuk pesanan lama yang masih punya pajak --}}
+                    @if($order->tax > 0)
+                        <div class="admin-summary-row"><span class="lbl">{{ __('order-detail.estimated_taxes') }}</span><span>Rp {{ number_format($order->tax, 0, ',', '.') }}</span></div>
+                    @endif
+
                     {{-- Baris Diskon: hanya tampil kalau order ini memakai promo --}}
                     @if($order->discount > 0)
                         <div class="admin-summary-row">
@@ -294,6 +370,72 @@ new class extends Component {
                 </div>
             </div>
 
+            {{-- KARTU PENGIRIMAN: kurir pilihan pembeli, lokasi tujuan, berat, dan nomor resi yang diisi admin --}}
+            <div class="admin-card">
+                <div class="head-row"><h2>{{ __('admin-shipping.card_title') }}</h2></div>
+
+                <div class="admin-info-row">
+                    <div class="icon-box"><svg viewBox="0 0 24 24"><rect x="1" y="7" width="15" height="10" rx="1"/><path d="M16 10h3l3 3v4h-6z"/><circle cx="6" cy="19" r="1.5"/><circle cx="18" cy="19" r="1.5"/></svg></div>
+                    <div class="txt">
+                        <div class="lbl">{{ __('admin-shipping.courier') }}</div>
+                        <div class="val">{{ $order->shipping_courier ? $order->shipping_courier . ' · ' . $order->shipping_service : '-' }}</div>
+                    </div>
+                </div>
+                <div class="admin-info-row">
+                    <div class="icon-box"><svg viewBox="0 0 24 24"><path d="M21 10c0 6-9 12-9 12s-9-6-9-12a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg></div>
+                    <div class="txt">
+                        <div class="lbl">{{ __('admin-shipping.destination') }}</div>
+                        <div class="val">{{ $order->shipping_destination_label ?: '-' }}</div>
+                    </div>
+                </div>
+                <div class="admin-info-row">
+                    <div class="icon-box"><svg viewBox="0 0 24 24"><path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg></div>
+                    <div class="txt">
+                        <div class="lbl">{{ __('admin-shipping.weight') }}</div>
+                        <div class="val">{{ $order->shipping_weight ? number_format($order->shipping_weight, 2, ',', '.') . ' kg' : '-' }}</div>
+                    </div>
+                </div>
+
+                @if(in_array($order->status, ['processing', 'shipped'], true))
+                    {{-- Admin mengetik nomor resi dari kurir, lalu menyimpannya --}}
+                    <div class="admin-field" style="margin-top:14px;">
+                        <label>{{ __('admin-shipping.tracking_number') }}</label>
+                        <input type="text" wire:model="trackingInput" maxlength="40" autocomplete="off"
+                               placeholder="{{ __('admin-shipping.tracking_placeholder') }}"
+                               style="width:100%; padding:10px 12px; border:1.5px solid var(--line, #e5dfd3); border-radius:8px; font-size:13px; font-family:inherit; background:#fff;">
+                        @error('trackingInput') <div class="admin-error-text">{{ $message }}</div> @enderror
+                        @if($trackingError)
+                            <div class="admin-error-text">{{ $trackingError }}</div>
+                        @endif
+                        <div style="font-size:11.5px; color:var(--muted); line-height:1.5; margin-top:6px;">{{ __('admin-shipping.tracking_help') }}</div>
+                    </div>
+
+                    <button type="button" class="admin-btn-primary" style="width:100%; justify-content:center; margin-top:10px;" wire:click="saveTracking">
+                        <svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>
+                        {{ __('admin-shipping.save_tracking') }}
+                    </button>
+
+                    @if($trackingSaved)
+                        <div style="font-size:12.5px; font-weight:600; color:var(--green); margin-top:10px;">{{ __('admin-shipping.tracking_saved') }}</div>
+                    @endif
+                @else
+                    {{-- Pending, dibatalkan, atau sudah diterima: nomor resi hanya ditampilkan --}}
+                    <div class="admin-info-row">
+                        <div class="icon-box"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg></div>
+                        <div class="txt">
+                            <div class="lbl">{{ __('admin-shipping.tracking_number') }}</div>
+                            <div class="val">
+                                @if($order->tracking_number)
+                                    {{ $order->tracking_number }}
+                                @else
+                                    <span style="color:var(--muted);">{{ __('admin-shipping.no_tracking') }}</span>
+                                @endif
+                            </div>
+                        </div>
+                    </div>
+                @endif
+            </div>
+
             {{--
                 KARTU "UPDATE STATUS" — INI BAGIAN YANG DIPERBAIKI.
                 Selama order masih pending (belum dibayar), admin tidak
@@ -317,6 +459,7 @@ new class extends Component {
                             <option value="delivered">{{ __('admin-orders.status_delivered') }}</option>
                             <option value="cancelled">{{ __('admin-orders.status_cancelled') }}</option>
                         </select>
+                        <div style="font-size:11.5px; color:var(--muted); line-height:1.5; margin-top:6px;">{{ __('admin-shipping.status_hint') }}</div>
                         @error('status') <div class="admin-error-text">{{ $message }}</div> @enderror
                     </div>
 

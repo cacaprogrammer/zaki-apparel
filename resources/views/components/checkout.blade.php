@@ -11,6 +11,7 @@ use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\Address;
 use App\Models\Promo;
+use App\Services\RajaOngkirService;
 
 new class extends Component {
     public array $checkoutItems = [];
@@ -30,7 +31,24 @@ new class extends Component {
     public string $newCity = '';
     public string $newPostalCode = '';
 
-    public string $shippingMethod = 'regular';
+    // Lokasi tujuan untuk form alamat. [Locked] supaya tidak bisa diubah dari browser;
+    // satu-satunya jalan mengisinya adalah memilih hasil pencarian lewat chooseDestination().
+    public string $destQuery = '';
+    #[Locked]
+    public array $destResults = [];
+    #[Locked]
+    public ?int $formDestinationId = null;
+    #[Locked]
+    public ?string $formDestinationLabel = null;
+    public ?string $destError = null;
+    public bool $destSearched = false;
+
+    // Pilihan kurir. Datanya dari server (API), dikunci supaya ongkir tidak bisa diubah dari browser.
+    #[Locked]
+    public array $shippingOptions = [];
+    #[Locked]
+    public ?string $selectedShippingKey = null;
+    public ?string $shippingError = null;
 
     public string $promoCode = '';
 
@@ -69,7 +87,22 @@ new class extends Component {
 
         // Ambil alamat dari tabel `addresses` (yang sama dipakai halaman Address),
         // urutkan supaya alamat default (kalau ada) muncul dulu & langsung terpilih.
-        $this->addresses = $user->addresses()
+        $this->addresses = $this->fetchAddresses();
+
+        if (count($this->addresses) > 0) {
+            // Baris pertama sudah pasti alamat default (karena orderByDesc('is_default') di atas),
+            // atau alamat terbaru kalau belum ada satupun yang di-set default.
+            $this->selectedAddressId = $this->addresses[0]['id'];
+            $this->loadShippingOptions();
+        } else {
+            // Belum ada alamat tersimpan sama sekali — user wajib isi lewat "Add New Address".
+            $this->showAddressForm = true;
+        }
+    }
+
+    protected function fetchAddresses(): array
+    {
+        return Auth::user()->addresses()
             ->orderByDesc('is_default')
             ->orderByDesc('id')
             ->get()
@@ -80,22 +113,26 @@ new class extends Component {
                 'full_address' => $a->full_address,
                 'city' => $a->city,
                 'postal_code' => $a->postal_code,
+                'destination_id' => $a->destination_id,
+                'destination_label' => $a->destination_label,
             ])
             ->toArray();
+    }
 
-        if (count($this->addresses) > 0) {
-            // Baris pertama sudah pasti alamat default (karena orderByDesc('is_default') di atas),
-            // atau alamat terbaru kalau belum ada satupun yang di-set default.
-            $this->selectedAddressId = $this->addresses[0]['id'];
-        } else {
-            // Belum ada alamat tersimpan sama sekali — user wajib isi lewat "Add New Address".
-            $this->showAddressForm = true;
-        }
+    protected function resetDestinationState(): void
+    {
+        $this->destQuery = '';
+        $this->destResults = [];
+        $this->formDestinationId = null;
+        $this->formDestinationLabel = null;
+        $this->destError = null;
+        $this->destSearched = false;
     }
 
     public function selectAddress(int $id): void
     {
         $this->selectedAddressId = $id;
+        $this->loadShippingOptions();
     }
 
     public function openAddForm(): void
@@ -106,6 +143,7 @@ new class extends Component {
         $this->newFullAddress = '';
         $this->newCity = '';
         $this->newPostalCode = '';
+        $this->resetDestinationState();
         $this->showAddressForm = true;
     }
 
@@ -123,6 +161,11 @@ new class extends Component {
         $this->newFullAddress = $address['full_address'];
         $this->newCity = $address['city'];
         $this->newPostalCode = $address['postal_code'];
+
+        $this->resetDestinationState();
+        $this->formDestinationId = !empty($address['destination_id']) ? (int) $address['destination_id'] : null;
+        $this->formDestinationLabel = $address['destination_label'] ?? null;
+
         $this->showAddressForm = true;
     }
 
@@ -130,11 +173,82 @@ new class extends Component {
     {
         $this->showAddressForm = false;
         $this->editingAddressId = null;
+        $this->resetDestinationState();
+    }
+
+    /**
+     * Dipanggil otomatis setiap kali kolom pencarian lokasi berubah.
+     */
+    public function updatedDestQuery(): void
+    {
+        $this->destError = null;
+        $this->destResults = [];
+        $this->destSearched = false;
+
+        $keyword = trim($this->destQuery);
+
+        if (mb_strlen($keyword) < 3) {
+            return;
+        }
+
+        // Batasi pencarian supaya API tidak dibanjiri.
+        $key = 'dest-search|' . Auth::id();
+
+        if (RateLimiter::tooManyAttempts($key, 30)) {
+            $this->destError = __('shipping.too_many', [
+                'seconds' => RateLimiter::availableIn($key),
+            ]);
+            return;
+        }
+
+        RateLimiter::hit($key, 60);
+
+        $this->destResults = app(RajaOngkirService::class)->searchDestination($keyword);
+        $this->destSearched = true;
+    }
+
+    public function chooseDestination(int $id): void
+    {
+        $row = collect($this->destResults)->firstWhere('id', $id);
+
+        if (!$row) {
+            return;
+        }
+
+        $this->formDestinationId = (int) $row['id'];
+        $this->formDestinationLabel = (string) $row['label'];
+
+        // Kota dan kode pos ikut terisi otomatis dari lokasi yang dipilih.
+        $this->newCity = Str::title(Str::lower((string) ($row['city'] ?? '')));
+        $this->newPostalCode = (string) ($row['zip'] ?? '');
+
+        $this->destQuery = '';
+        $this->destResults = [];
+        $this->destSearched = false;
+        $this->destError = null;
+    }
+
+    public function clearDestination(): void
+    {
+        $this->formDestinationId = null;
+        $this->formDestinationLabel = null;
+        $this->destQuery = '';
+        $this->destResults = [];
+        $this->destSearched = false;
+        $this->destError = null;
     }
 
     public function saveAddress(): void
     {
-        if (trim($this->newName) === '' || trim($this->newPhone) === '' || trim($this->newFullAddress) === '' || trim($this->newCity) === '' || trim($this->newPostalCode) === '') {
+        $this->destError = null;
+
+        if (trim($this->newName) === '' || trim($this->newPhone) === '' || trim($this->newFullAddress) === '') {
+            return;
+        }
+
+        // Lokasi harus dipilih dari hasil pencarian (kota & kode pos terisi otomatis darinya).
+        if (!$this->formDestinationId || trim($this->newCity) === '' || trim($this->newPostalCode) === '') {
+            $this->destError = __('shipping.destination_required');
             return;
         }
 
@@ -144,6 +258,8 @@ new class extends Component {
             'full_address' => $this->newFullAddress,
             'city' => $this->newCity,
             'postal_code' => $this->newPostalCode,
+            'destination_id' => $this->formDestinationId,
+            'destination_label' => $this->formDestinationLabel,
         ];
 
         if ($this->editingAddressId !== null) {
@@ -168,19 +284,7 @@ new class extends Component {
 
         // Refresh daftar alamat dari database (bukan cuma push ke array lokal),
         // biar konsisten dengan yang tersimpan & kelihatan juga di halaman Address.
-        $this->addresses = Auth::user()->addresses()
-            ->orderByDesc('is_default')
-            ->orderByDesc('id')
-            ->get()
-            ->map(fn($a) => [
-                'id' => $a->id,
-                'name' => $a->name,
-                'phone' => $a->phone,
-                'full_address' => $a->full_address,
-                'city' => $a->city,
-                'postal_code' => $a->postal_code,
-            ])
-            ->toArray();
+        $this->addresses = $this->fetchAddresses();
 
         $this->showAddressForm = false;
         $this->editingAddressId = null;
@@ -190,11 +294,73 @@ new class extends Component {
         $this->newFullAddress = '';
         $this->newCity = '';
         $this->newPostalCode = '';
+        $this->resetDestinationState();
+
+        // Alamat berubah, jadi pilihan kurir dan ongkir dihitung ulang.
+        $this->loadShippingOptions();
     }
 
-    public function selectShipping(string $method): void
+    // ---- ONGKIR ----
+
+    /**
+     * Ambil pilihan kurir dari API untuk alamat yang sedang dipilih.
+     * Kurir yang sebelumnya dipilih tetap dipertahankan kalau masih tersedia;
+     * kalau tidak, otomatis memilih yang termurah.
+     */
+    protected function loadShippingOptions(): void
     {
-        $this->shippingMethod = $method;
+        $this->shippingError = null;
+        $previousKey = $this->selectedShippingKey;
+        $this->shippingOptions = [];
+        $this->selectedShippingKey = null;
+
+        $address = collect($this->addresses)->firstWhere('id', $this->selectedAddressId);
+
+        if (!$address || empty($address['destination_id'])) {
+            return;
+        }
+
+        // Batasi perhitungan supaya API tidak dibanjiri.
+        $key = 'ship-calc|' . Auth::id();
+
+        if (RateLimiter::tooManyAttempts($key, 30)) {
+            $this->shippingError = __('shipping.too_many', [
+                'seconds' => RateLimiter::availableIn($key),
+            ]);
+            return;
+        }
+
+        RateLimiter::hit($key, 60);
+
+        $options = app(RajaOngkirService::class)->shippingOptions(
+            (int) $address['destination_id'],
+            $this->totalWeight,
+            $this->subtotal
+        );
+
+        if ($options === null) {
+            $this->shippingError = __('shipping.calc_failed');
+            return;
+        }
+
+        if (empty($options)) {
+            $this->shippingError = __('shipping.no_options');
+            return;
+        }
+
+        $this->shippingOptions = $options;
+
+        $keys = array_column($options, 'key');
+        $this->selectedShippingKey = in_array($previousKey, $keys, true) ? $previousKey : $options[0]['key'];
+    }
+
+    public function selectShipping(int $index): void
+    {
+        $option = $this->shippingOptions[$index] ?? null;
+
+        if ($option) {
+            $this->selectedShippingKey = $option['key'];
+        }
     }
 
     // ---- PROMO ----
@@ -344,6 +510,12 @@ new class extends Component {
             return;
         }
 
+        // Kurir harus sudah dipilih (ongkir berasal dari pilihan kurir, bukan input pembeli).
+        if (!$this->selectedShipping) {
+            $this->formError = __('shipping.shipping_required');
+            return;
+        }
+
         // Promo sudah terpasang tapi tidak berlaku lagi (mis. dinonaktifkan admin
         // atau kuotanya habis): lepas promonya dan beri tahu pembeli, jangan diam-diam
         // membuat order dengan total yang berbeda dari yang terlihat di layar.
@@ -368,12 +540,13 @@ new class extends Component {
                 && $pending->snap_token
                 && (int) $pending->total === $this->total
                 && (int) $pending->promo_id === (int) $this->appliedPromoId
+                && ($pending->shipping_courier . '|' . $pending->shipping_service) === $this->selectedShippingKey
             ) {
                 $this->dispatch('snap-pay', token: $pending->snap_token, orderNumber: $pending->order_number);
                 return;
             }
 
-            // Total/promo berubah (mis. ganti metode pengiriman): order lama dibatalkan
+            // Total/promo/kurir berubah: order lama dibatalkan
             // (kuota promonya dikembalikan), lalu buat yang baru.
             if ($pending) {
                 $pending->update(['status' => 'cancelled', 'cancelled_at' => now()]);
@@ -382,8 +555,10 @@ new class extends Component {
         }
 
         $selectedAddress = collect($this->addresses)->firstWhere('id', $this->selectedAddressId);
+        $shipping = $this->selectedShipping;
+        $weight = $this->totalWeight;
 
-        $order = DB::transaction(function () use ($selectedAddress) {
+        $order = DB::transaction(function () use ($selectedAddress, $shipping, $weight) {
             $promo = null;
             $discount = 0;
 
@@ -399,7 +574,7 @@ new class extends Component {
                 $promo->increment('used_count');
             }
 
-            $total = $this->subtotal + $this->shippingCost + $this->tax - $discount;
+            $total = $this->subtotal + $this->shippingCost - $discount;
 
             do {
                 $orderNumber = 'ZA-' . random_int(10000, 99999);
@@ -412,12 +587,17 @@ new class extends Component {
                 'payment_status' => 'unpaid',
                 'subtotal' => $this->subtotal,
                 'shipping_cost' => $this->shippingCost,
-                'tax' => $this->tax,
+                'tax' => 0,
                 'discount' => $discount,
                 'promo_id' => $promo?->id,
                 'promo_code' => $promo?->code,
                 'total' => $total,
-                'shipping_method' => $this->shippingMethod,
+                'shipping_method' => 'regular',
+                'shipping_courier' => $shipping['courier'],
+                'shipping_service' => $shipping['service'],
+                'shipping_destination_id' => $selectedAddress['destination_id'] ?? null,
+                'shipping_destination_label' => $selectedAddress['destination_label'] ?? null,
+                'shipping_weight' => $weight,
                 'payment_method' => null, // diisi webhook setelah user memilih metode di Snap
                 'shipping_name' => $selectedAddress['name'] ?? null,
                 'shipping_phone' => $selectedAddress['phone'] ?? null,
@@ -504,11 +684,12 @@ new class extends Component {
         ], $this->checkoutItems);
 
         if ($order->shipping_cost > 0) {
-            $items[] = ['id' => 'SHIPPING', 'price' => (int) $order->shipping_cost, 'quantity' => 1, 'name' => __('checkout.shipping')];
-        }
-
-        if ($order->tax > 0) {
-            $items[] = ['id' => 'TAX', 'price' => (int) $order->tax, 'quantity' => 1, 'name' => __('checkout.estimated_taxes')];
+            $items[] = [
+                'id' => 'SHIPPING',
+                'price' => (int) $order->shipping_cost,
+                'quantity' => 1,
+                'name' => Str::limit(trim(__('checkout.shipping') . ' ' . $order->shipping_courier), 50, ''),
+            ];
         }
 
         // Midtrans mewajibkan jumlah item_details sama dengan gross_amount,
@@ -551,14 +732,36 @@ new class extends Component {
         return array_sum(array_map(fn($i) => $i['price'] * $i['qty'], $this->checkoutItems));
     }
 
-    public function getShippingCostProperty(): int
+    /**
+     * Berat paket (kg): berat tetap per barang dikali jumlah barang, dengan batas minimum.
+     * Angkanya diatur di config/shipping.php.
+     */
+    public function getTotalWeightProperty(): float
     {
-        return $this->shippingMethod === 'express' ? 25000 : 0;
+        $qty = array_sum(array_column($this->checkoutItems, 'qty'));
+        $perItem = (float) config('shipping.weight_per_item', 0.3);
+        $min = (float) config('shipping.min_weight', 1);
+
+        return max($min, round($qty * $perItem, 2));
     }
 
-    public function getTaxProperty(): int
+    /**
+     * Pilihan kurir yang sedang terpilih (atau null kalau belum ada).
+     */
+    public function getSelectedShippingProperty(): ?array
     {
-        return count($this->checkoutItems) > 0 ? 10000 : 0;
+        if ($this->selectedShippingKey === null) {
+            return null;
+        }
+
+        return collect($this->shippingOptions)->firstWhere('key', $this->selectedShippingKey);
+    }
+
+    public function getShippingCostProperty(): int
+    {
+        $option = $this->selectedShipping;
+
+        return $option ? (int) $option['cost'] : 0;
     }
 
     public function getDiscountProperty(): int
@@ -570,7 +773,7 @@ new class extends Component {
 
     public function getTotalProperty(): int
     {
-        return $this->subtotal + $this->shippingCost + $this->tax - $this->discount;
+        return $this->subtotal + $this->shippingCost - $this->discount;
     }
 };
 ?>
@@ -606,6 +809,9 @@ new class extends Component {
                         <div>
                             <div class="name">{{ $address['name'] }}</div>
                             <div class="addr-text">{{ trim($address['full_address'] . (($address['city'] || $address['postal_code']) ? ', ' . trim($address['city'] . ' ' . $address['postal_code']) : '')) }} · {{ $address['phone'] }}</div>
+                            @if(empty($address['destination_id']))
+                                <div class="address-dest-warning">{{ __('shipping.address_needs_destination') }}</div>
+                            @endif
                             <button type="button" class="edit-link" wire:click.stop="editAddress({{ $address['id'] }})">{{ __('checkout.edit_address') }}</button>
                         </div>
                     </div>
@@ -633,14 +839,35 @@ new class extends Component {
                             <textarea wire:model="newFullAddress" placeholder="{{ __('checkout.full_address_placeholder') }}"></textarea>
                         </div>
                     </div>
-                    <div class="field-row">
+
+                    {{-- LOKASI TUJUAN: dipilih dari hasil pencarian, kota & kode pos ikut terisi otomatis --}}
+                    <div class="field-row" style="grid-template-columns: 1fr;">
                         <div class="field">
-                            <label>{{ __('checkout.city') }}</label>
-                            <input type="text" wire:model="newCity" placeholder="Malang">
-                        </div>
-                        <div class="field">
-                            <label>{{ __('checkout.postal_code') }}</label>
-                            <input type="text" wire:model="newPostalCode" placeholder="65141">
+                            <label>{{ __('shipping.destination_label') }}</label>
+
+                            @if($formDestinationId)
+                                <div class="dest-selected">
+                                    <span>{{ $formDestinationLabel }}</span>
+                                    <button type="button" class="dest-change-btn" wire:click="clearDestination">{{ __('shipping.change') }}</button>
+                                </div>
+                            @else
+                                <input type="text" wire:model.live.debounce.500ms="destQuery" placeholder="{{ __('shipping.search_placeholder') }}" autocomplete="off">
+                                <div class="dest-hint">{{ __('shipping.search_hint') }}</div>
+
+                                @if(!empty($destResults))
+                                    <div class="dest-results">
+                                        @foreach($destResults as $row)
+                                            <button type="button" class="dest-result" wire:key="dest-{{ $row['id'] }}" wire:click="chooseDestination({{ $row['id'] }})">{{ $row['label'] }}</button>
+                                        @endforeach
+                                    </div>
+                                @elseif($destSearched)
+                                    <div class="dest-empty">{{ __('shipping.no_results') }}</div>
+                                @endif
+                            @endif
+
+                            @if($destError)
+                                <div class="dest-error">{{ $destError }}</div>
+                            @endif
                         </div>
                     </div>
 
@@ -653,33 +880,54 @@ new class extends Component {
                 @endif
             </div>
 
-            {{-- PAYMENT METHOD (SHIPPING) --}}
+            {{-- PENGIRIMAN: dropdown pilihan kurir dan ongkir dari API, sesuai alamat yang dipilih --}}
             <div class="checkout-card">
-                <h3>{{ __('checkout.payment_method') }}</h3>
+                <h3>{{ __('shipping.courier_title') }}</h3>
 
-                <div class="shipping-option {{ $shippingMethod === 'regular' ? 'active' : '' }}" wire:click="selectShipping('regular')">
-                    <input type="radio" @checked($shippingMethod === 'regular')>
-                    <div class="shipping-icon">
-                        <svg viewBox="0 0 24 24"><rect x="1" y="7" width="15" height="10" rx="1"/><path d="M16 10h3l3 3v4h-6z"/><circle cx="6" cy="19" r="1.5"/><circle cx="18" cy="19" r="1.5"/></svg>
-                    </div>
-                    <div class="shipping-text">
-                        <div class="title">{{ __('checkout.regular_shipping') }}</div>
-                        <div class="desc">{{ __('checkout.regular_shipping_desc') }}</div>
-                    </div>
-                    <div class="shipping-price free">{{ __('checkout.free') }}</div>
-                </div>
+                @php $selectedAddr = collect($addresses)->firstWhere('id', $selectedAddressId); @endphp
 
-                <div class="shipping-option {{ $shippingMethod === 'express' ? 'active' : '' }}" wire:click="selectShipping('express')">
-                    <input type="radio" @checked($shippingMethod === 'express')>
-                    <div class="shipping-icon">
-                        <svg viewBox="0 0 24 24"><path d="M13 2 3 14h7l-1 8 10-12h-7z"/></svg>
+                @if(!$selectedAddr)
+                    <div class="shipping-note">{{ __('shipping.choose_address_first') }}</div>
+                @elseif(empty($selectedAddr['destination_id']))
+                    <div class="shipping-warning">
+                        {{ __('shipping.missing_destination') }}
+                        <a href="{{ route('address') }}">{{ __('shipping.complete_address') }}</a>
                     </div>
-                    <div class="shipping-text">
-                        <div class="title">{{ __('checkout.express_shipping') }}</div>
-                        <div class="desc">{{ __('checkout.express_shipping_desc') }}</div>
-                    </div>
-                    <div class="shipping-price">Rp 25.000</div>
-                </div>
+                @elseif($shippingError)
+                    <div class="shipping-warning">{{ $shippingError }}</div>
+                @else
+                    @php $selShip = $this->selectedShipping; @endphp
+
+                    @if($selShip)
+                        <div class="ship-dropdown" x-data="{ open: false }" x-on:click.outside="open = false" x-on:keydown.escape.window="open = false">
+                            <button type="button" class="ship-dropdown-trigger" x-bind:class="{ 'open': open }" x-bind:aria-expanded="open" x-on:click="open = !open">
+                                <div class="shipping-icon">
+                                    <svg viewBox="0 0 24 24"><rect x="1" y="7" width="15" height="10" rx="1"/><path d="M16 10h3l3 3v4h-6z"/><circle cx="6" cy="19" r="1.5"/><circle cx="18" cy="19" r="1.5"/></svg>
+                                </div>
+                                <div class="shipping-text">
+                                    <div class="title">{{ $selShip['courier'] }} · {{ $selShip['service'] }}</div>
+                                    <div class="desc">{{ $selShip['etd'] ? __('shipping.etd_days', ['days' => $selShip['etd']]) : __('shipping.etd_unknown') }}</div>
+                                </div>
+                                <div class="shipping-price">Rp {{ number_format($selShip['cost'], 0, ',', '.') }}</div>
+                                <svg class="ship-dropdown-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+                            </button>
+
+                            <div class="ship-dropdown-list" x-show="open" x-cloak>
+                                @foreach($shippingOptions as $i => $opt)
+                                    <button type="button" class="ship-dropdown-item {{ $selectedShippingKey === $opt['key'] ? 'active' : '' }}" wire:key="ship-opt-{{ $i }}" wire:click="selectShipping({{ $i }})" x-on:click="open = false">
+                                        <div class="shipping-text">
+                                            <div class="title">{{ $opt['courier'] }} · {{ $opt['service'] }}</div>
+                                            <div class="desc">{{ $opt['etd'] ? __('shipping.etd_days', ['days' => $opt['etd']]) : __('shipping.etd_unknown') }}</div>
+                                        </div>
+                                        <div class="shipping-price">Rp {{ number_format($opt['cost'], 0, ',', '.') }}</div>
+                                    </button>
+                                @endforeach
+                            </div>
+                        </div>
+                    @endif
+
+                    <div class="shipping-note">{{ __('shipping.sandbox_note') }}</div>
+                @endif
             </div>
 
             {{-- PAYMENT --}}
@@ -719,11 +967,7 @@ new class extends Component {
             </div>
             <div class="summary-row">
                 <span class="label">{{ __('checkout.shipping') }}</span>
-                <span class="value">{{ $this->shippingCost > 0 ? 'Rp ' . number_format($this->shippingCost, 0, ',', '.') : __('checkout.free') }}</span>
-            </div>
-            <div class="summary-row">
-                <span class="label">{{ __('checkout.estimated_taxes') }}</span>
-                <span class="value">Rp {{ number_format($this->tax, 0, ',', '.') }}</span>
+                <span class="value">{{ $this->shippingCost > 0 ? 'Rp ' . number_format($this->shippingCost, 0, ',', '.') : __('shipping.not_selected') }}</span>
             </div>
 
             {{-- Baris Diskon: hanya tampil kalau ada promo yang berlaku --}}
@@ -804,7 +1048,7 @@ new class extends Component {
                 <div class="form-error">{{ $formError }}</div>
             @endif
 
-            <button class="checkout-btn" wire:click="placeOrder">
+            <button class="checkout-btn" wire:click="placeOrder" @disabled(!$this->selectedShipping)>
                 {{ __('checkout.checkout') }} ({{ count($checkoutItems) }})
             </button>
 

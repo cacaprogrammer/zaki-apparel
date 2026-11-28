@@ -101,14 +101,10 @@ new class extends Component {
         return array_sum(array_map(fn($i) => $i['price'] * $i['qty'], $this->selectedItems));
     }
 
-    public function getTaxProperty(): int
-    {
-        return $this->selectedCount > 0 ? 10000 : 0;
-    }
-
+    // Ongkir dan diskon dihitung di halaman Checkout, jadi total di Cart = subtotal barang terpilih.
     public function getTotalProperty(): int
     {
-        return $this->subtotal + $this->tax;
+        return $this->subtotal;
     }
 
     public function getSuggestedItemsProperty()
@@ -198,11 +194,7 @@ new class extends Component {
             </div>
             <div class="summary-row">
                 <span class="label">{{ __('cart.shipping') }}</span>
-                <span class="value">{{ __('cart.free') }}</span>
-            </div>
-            <div class="summary-row">
-                <span class="label">{{ __('cart.estimated_taxes') }}</span>
-                <span class="value">Rp {{ number_format($this->tax, 0, ',', '.') }}</span>
+                <span class="value">{{ __('shipping.calculated_at_checkout') }}</span>
             </div>
 
             <div class="promo-row">

@@ -62,6 +62,10 @@ new class extends Component {
             <div class="alert-success">{{ __('auth.registered_success') }}</div>
         @endif
 
+        @if(session('error'))
+            <div class="field-error" style="margin-bottom:16px;">{{ session('error') }}</div>
+        @endif
+
         <form wire:submit="login">
             <div class="field">
                 <label>{{ __('auth.email_label') }}</label>
@@ -97,15 +101,20 @@ new class extends Component {
 
         <div class="divider-row"><span class="line"></span><span>{{ __('auth.or_continue_with') }}</span><span class="line"></span></div>
 
-        <div class="social-row">
-            <button type="button" class="social-btn" disabled title="{{ __('admin-auth.not_yet_available') }}">
-                <svg viewBox="0 0 24 24"><path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.4-1.7 4.1-5.5 4.1-3.3 0-6-2.7-6-6.2s2.7-6.2 6-6.2c1.9 0 3.1.8 3.9 1.5l2.6-2.5C16.9 3.1 14.7 2 12 2 6.9 2 2.7 6.1 2.7 11.2S6.9 21 12 21c6.3 0 9-4.4 9-9.6 0-.6-.1-1.1-.2-1.6H12z"/></svg>
-                Google
-            </button>
-            <button type="button" class="social-btn" disabled title="{{ __('admin-auth.not_yet_available') }}">
-                <svg viewBox="0 0 24 24"><path fill="#1877F2" d="M22 12a10 10 0 1 0-11.6 9.9v-7H7.9V12h2.5V9.8c0-2.5 1.5-3.9 3.8-3.9 1.1 0 2.2.2 2.2.2v2.5h-1.2c-1.2 0-1.6.8-1.6 1.6V12h2.8l-.4 2.9h-2.4v7A10 10 0 0 0 22 12z"/></svg>
-                Facebook
-            </button>
+        <div x-data="{ fb: false }">
+            <div class="social-row">
+                <a href="{{ route('auth.google') }}" class="social-btn" style="text-decoration:none; display:flex; align-items:center; justify-content:center;">
+                    <svg viewBox="0 0 24 24"><path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.4-1.7 4.1-5.5 4.1-3.3 0-6-2.7-6-6.2s2.7-6.2 6-6.2c1.9 0 3.1.8 3.9 1.5l2.6-2.5C16.9 3.1 14.7 2 12 2 6.9 2 2.7 6.1 2.7 11.2S6.9 21 12 21c6.3 0 9-4.4 9-9.6 0-.6-.1-1.1-.2-1.6H12z"/></svg>
+                    Google
+                </a>
+                <button type="button" class="social-btn" @click="fb = true; setTimeout(() => fb = false, 3000)">
+                    <svg viewBox="0 0 24 24"><path fill="#1877F2" d="M22 12a10 10 0 1 0-11.6 9.9v-7H7.9V12h2.5V9.8c0-2.5 1.5-3.9 3.8-3.9 1.1 0 2.2.2 2.2.2v2.5h-1.2c-1.2 0-1.6.8-1.6 1.6V12h2.8l-.4 2.9h-2.4v7A10 10 0 0 0 22 12z"/></svg>
+                    Facebook
+                </button>
+            </div>
+            <div x-show="fb" x-transition style="display:none; margin-top:12px; text-align:center; font-size:13px; color:#8a7a5c;">
+                {{ app()->getLocale() === 'en' ? 'Facebook login is not available yet.' : 'Login Facebook belum tersedia.' }}
+            </div>
         </div>
 
         <div class="sub" style="margin-top:24px; margin-bottom:0;">{{ __('auth.no_account') }} <a href="{{ route('register') }}">{{ __('auth.register_link') }}</a></div>

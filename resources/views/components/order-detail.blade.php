@@ -68,16 +68,30 @@ new class extends Component {
             'total_paid' => $order->total,
         ];
 
+        // Pesanan baru menyimpan kurir asli (mis. "JNE · JNEFlat") dan berat paket.
+        // Pesanan lama tanpa data kurir tetap memakai teks reguler/express seperti sebelumnya.
+        $hasCourier = !empty($order->shipping_courier);
+
+        $legacyMethod = $order->shipping_method === 'express'
+            ? __('order-detail.express_shipping')
+            : __('order-detail.regular_shipping');
+
+        $legacyDesc = $order->shipping_method === 'express'
+            ? __('order-detail.express_shipping_desc')
+            : __('order-detail.regular_shipping_desc');
+
+        $courierName = $hasCourier
+            ? trim($order->shipping_courier . ' · ' . $order->shipping_service, ' ·')
+            : null;
+
         $this->address = [
             'name' => $order->shipping_name ?? '-',
             'full_address' => $order->shipping_address ?? '-',
             'phone' => $order->shipping_phone ?? '-',
-            'shipping_method' => $order->shipping_method === 'express'
-                ? __('order-detail.express_shipping')
-                : __('order-detail.regular_shipping'),
-            'shipping_desc' => $order->shipping_method === 'express'
-                ? __('order-detail.express_shipping_desc')
-                : __('order-detail.regular_shipping_desc'),
+            'shipping_method' => $courierName ?? $legacyMethod,
+            'shipping_desc' => $hasCourier && $order->shipping_weight
+                ? __('shipping.package_weight', ['weight' => number_format((float) $order->shipping_weight, 2, ',', '.')])
+                : $legacyDesc,
         ];
 
         $paymentLabels = [
@@ -98,9 +112,24 @@ new class extends Component {
                 : __('order-detail.payment_pending_note'),
         ];
 
+        // Keterangan status pengiriman sesuai status asli pesanan (bukan teks contoh).
+        $statusText = match ($order->status) {
+            'processing' => __('shipping.status_processing'),
+            'shipped' => __('shipping.status_shipped', [
+                'time' => $order->shipped_at?->translatedFormat('j M Y, H:i') ?? '-',
+            ]),
+            'delivered' => __('shipping.status_delivered', [
+                'time' => $order->delivered_at?->translatedFormat('j M Y, H:i') ?? '-',
+            ]),
+            'cancelled' => __('shipping.status_cancelled'),
+            default => '',
+        };
+
         $this->shippingInfo = [
-            'courier' => 'JNE Reguler',
-            'status_text' => __('order-detail.shipping_status_text'),
+            'courier' => $courierName ?? $legacyMethod,
+            'status_text' => $statusText,
+            'tracking_number' => $order->tracking_number,
+            'is_demo_tracking' => str_starts_with((string) $order->tracking_number, 'DEMO-'),
         ];
 
         if ($order->status === 'pending') {
@@ -486,10 +515,24 @@ new class extends Component {
             </div>
             <div class="shipping-info-body">
                 <div class="courier">{{ $shippingInfo['courier'] }}</div>
-                <div class="status-line-text">
-                    <span class="green-dot"></span>
-                    {{ $shippingInfo['status_text'] }}
-                </div>
+
+                @if(!empty($shippingInfo['status_text']))
+                    <div class="status-line-text">
+                        <span class="green-dot"></span>
+                        {{ $shippingInfo['status_text'] }}
+                    </div>
+                @endif
+
+                {{-- Nomor resi: tampil kalau admin sudah mengisinya --}}
+                @if(!empty($shippingInfo['tracking_number']))
+                    <div style="margin-top:8px; font-size:12.5px; color:var(--muted);">
+                        {{ __('shipping.tracking_number_label') }}:
+                        <strong style="color:var(--ink); letter-spacing:0.3px;">{{ $shippingInfo['tracking_number'] }}</strong>
+                        @if($shippingInfo['is_demo_tracking'])
+                            <span style="display:inline-block; margin-left:6px; padding:2px 8px; border-radius:20px; font-size:10px; font-weight:700; letter-spacing:0.4px; text-transform:uppercase; background:rgba(201,152,46,0.14); color:#9a7220;">{{ __('shipping.demo_badge') }}</span>
+                        @endif
+                    </div>
+                @endif
             </div>
         </div>
     @endunless
@@ -592,10 +635,14 @@ new class extends Component {
                     <span class="label">{{ __('order-detail.shipping') }}</span>
                     <span class="value">{{ $paymentSummary['shipping'] > 0 ? 'Rp ' . number_format($paymentSummary['shipping'], 0, ',', '.') : __('order-detail.free') }}</span>
                 </div>
-                <div class="summary-row">
-                    <span class="label">{{ __('order-detail.estimated_taxes') }}</span>
-                    <span class="value">Rp {{ number_format($paymentSummary['tax'], 0, ',', '.') }}</span>
-                </div>
+
+                {{-- Baris Pajak: hanya tampil untuk pesanan lama yang masih punya pajak --}}
+                @if(($paymentSummary['tax'] ?? 0) > 0)
+                    <div class="summary-row">
+                        <span class="label">{{ __('order-detail.estimated_taxes') }}</span>
+                        <span class="value">Rp {{ number_format($paymentSummary['tax'], 0, ',', '.') }}</span>
+                    </div>
+                @endif
 
                 {{-- Baris Diskon: hanya tampil kalau order ini memakai promo --}}
                 @if(($paymentSummary['discount'] ?? 0) > 0)

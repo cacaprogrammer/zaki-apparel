@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Auth;
+use App\Http\Controllers\GoogleAuthController;
 use App\Http\Controllers\MidtransNotificationController;
 
 Route::get('/', function () {
@@ -35,6 +36,13 @@ Route::get('/login', function () {
 Route::get('/register', function () {
     return view('register');
 })->name('register')->middleware('guest');
+
+// ===== LOGIN DENGAN GOOGLE =====
+Route::get('/auth/google', [GoogleAuthController::class, 'redirect'])
+    ->name('auth.google')->middleware('guest');
+
+Route::get('/auth/google/callback', [GoogleAuthController::class, 'callback'])
+    ->name('auth.google.callback')->middleware('guest');
 
 Route::post('/logout', function () {
     Auth::logout();

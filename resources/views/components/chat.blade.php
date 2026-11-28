@@ -149,7 +149,7 @@ new class extends Component {
                     {{ __('profile.address') }}
                 </a>
                 <a href="{{ route('settings') }}">
-                    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.34 1.87l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.7 1.7 0 00-1.87-.34 1.7 1.7 0 00-1 1.55V21a2 2 0 01-4 0v-.09a1.7 1.7 0 00-1-1.55 1.7 1.7 0 00-1.87.34l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.7 1.7 0 00.34-1.87 1.7 1.7 0 00-1.55-1H3a2 2 0 010-4h.09a1.7 1.7 0 001.55-1 1.7 1.7 0 00-.34-1.87l-.06-.06a2 2 0 112.83-2.83l.06.06a1.7 1.7 0 001.87.34H9a1.7 1.7 0 001-1.55V3a2 2 0 014 0v.09a1.7 1.7 0 001 1.55 1.7 1.7 0 001.87-.34l.06-.06a2 2 0 112.83 2.83l-.06.06a1.7 1.7 0 00-.34 1.87V9a1.7 1.7 0 001.55 1H21a2 2 0 010 4h-.09a1.7 1.7 0 00-1.55 1z"/></svg>
+                    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.34 1.87l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.7 1.7 0 00-1.87-.34 1.7 1.7 0 00-1 1.55V21a2 2 0 01-4 0v-.09a1.7 1.7 0 00-1-1.55 1.7 1.7 0 00-1.87.34l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.7 1.7 0 00.34-1.87 1.7 1.7 0 00-1.55-1H3a2 2 0 010-4h.09a1.7 1.7 0 001.55-1 1.7 1.7 0 00-.34-1.87l-.06-.06a2 2 0 112.83-2.83l.06.06a1.7 1.7 0 001.87.34H9a1.7 1.7 0 001-1.55V3a2 2 0 014 0v.09a1.7 1.7 0 001 1.55 1.7 1.7 0 001.87-.34l.06-.06a2 2 0 112.83 2.83l-.06.06a1.7 1.7 0 00-.34 1.87V9a1.7 1.7 0 001.55 1H21a2 2 0 010 4h-.09a1.7 1.7 0 00-1.51 1z"/></svg>
                     {{ __('profile.settings') }}
                 </a>
                 <a href="{{ route('chat') }}" class="active">
@@ -222,8 +222,11 @@ new class extends Component {
                          x-on:chat-scroll-bottom.window="$nextTick(() => scrollDown())">
 
                         {{-- Sapaan pembuka (tidak disimpan di database) --}}
-                        <div class="chat-bubble from-team">
-                            <span class="chat-text">{{ __('chat.welcome_message') }}</span>
+                        <div class="chat-row from-team">
+                            <div class="chat-mini-avatar">Z</div>
+                            <div class="chat-bubble from-team">
+                                <span class="chat-text">{{ __('chat.welcome_message') }}</span>
+                            </div>
                         </div>
 
                         @foreach($this->chatMessages->groupBy(fn ($m) => $m->created_at->toDateString()) as $date => $dayMessages)
@@ -237,22 +240,39 @@ new class extends Component {
                             <div class="chat-date-sep" wire:key="sep-{{ $date }}"><span>{{ $dayLabel }}</span></div>
 
                             @foreach($dayMessages as $msg)
-                                <div class="chat-bubble {{ $msg->is_from_admin ? 'from-team' : 'from-user' }}" wire:key="msg-{{ $msg->id }}">
-                                    <span class="chat-text">{{ $msg->body }}</span>
-                                    <span class="time">
-                                        {{ $msg->created_at->format('H:i') }}
-                                        @if(! $msg->is_from_admin)
-                                            <span class="tick {{ $msg->read_at ? 'read' : '' }}">{{ $msg->read_at ? '✓✓' : '✓' }}</span>
-                                        @endif
-                                    </span>
+                                <div class="chat-row {{ $msg->is_from_admin ? 'from-team' : 'from-user' }}" wire:key="msg-{{ $msg->id }}">
+                                    @if($msg->is_from_admin)
+                                        <div class="chat-mini-avatar">Z</div>
+                                    @endif
+                                    <div class="chat-bubble {{ $msg->is_from_admin ? 'from-team' : 'from-user' }}">
+                                        <span class="chat-text">{{ $msg->body }}</span>
+                                        <span class="time">
+                                            {{ $msg->created_at->format('H:i') }}
+                                            @if(! $msg->is_from_admin)
+                                                <span class="tick {{ $msg->read_at ? 'read' : '' }}">{{ $msg->read_at ? '✓✓' : '✓' }}</span>
+                                            @endif
+                                        </span>
+                                    </div>
                                 </div>
                             @endforeach
                         @endforeach
                     </div>
 
                     <div class="chat-input-row">
-                        <input type="text" wire:model="newMessage" wire:keydown.enter="sendMessage" maxlength="1000" autocomplete="off" placeholder="{{ __('chat.type_message') }}">
-                        <button type="button" wire:click="sendMessage">{{ __('chat.send') }}</button>
+                        <input type="text"
+                               wire:model="newMessage"
+                               wire:keydown.enter="sendMessage"
+                               maxlength="1000"
+                               autocomplete="off"
+                               placeholder="{{ __('chat.type_message') }}">
+                        <button type="button"
+                                wire:click="sendMessage"
+                                wire:loading.attr="disabled"
+                                wire:target="sendMessage"
+                                aria-label="{{ __('chat.send') }}">
+                            <svg viewBox="0 0 24 24"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+                            <span class="send-label">{{ __('chat.send') }}</span>
+                        </button>
                     </div>
                 </div>
             @endif
