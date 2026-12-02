@@ -18,10 +18,12 @@ new class extends Component {
     public bool $showProductModal = false;
     public ?int $editingProductId = null;
     public string $productName = '';
+    public string $productNameEn = '';
     public string $productCategoryId = '';
     public string $productPrice = '';
     public string $productStock = '';
     public string $productDescription = '';
+    public string $productDescriptionEn = '';
 
     // Gambar: bisa lebih dari satu. $newImages = file yang baru diupload (belum disimpan),
     // $existingImages = path gambar yang sudah tersimpan di storage (bisa dihapus satu-satu).
@@ -38,7 +40,9 @@ new class extends Component {
     public bool $showCategoryModal = false;
     public ?int $editingCategoryId = null;
     public string $categoryName = '';
+    public string $categoryNameEn = '';
     public string $categoryDescription = '';
+    public string $categoryDescriptionEn = '';
 
     // ---- Delete confirm ----
     public bool $showDeleteConfirm = false;
@@ -96,10 +100,12 @@ new class extends Component {
         $product = Product::findOrFail($id);
         $this->editingProductId = $product->id;
         $this->productName = $product->name;
+        $this->productNameEn = (string) $product->name_en;
         $this->productCategoryId = (string) $product->category_id;
         $this->productPrice = (string) $product->price;
         $this->productStock = (string) $product->stock;
         $this->productDescription = (string) $product->description;
+        $this->productDescriptionEn = (string) $product->description_en;
         $this->existingImages = $product->images ?? [];
         $this->newImages = [];
         $this->productColors = $product->colors ?? [];
@@ -117,10 +123,12 @@ new class extends Component {
     {
         $this->editingProductId = null;
         $this->productName = '';
+        $this->productNameEn = '';
         $this->productCategoryId = '';
         $this->productPrice = '';
         $this->productStock = '';
         $this->productDescription = '';
+        $this->productDescriptionEn = '';
         $this->newImages = [];
         $this->existingImages = [];
         $this->productColors = [];
@@ -173,10 +181,12 @@ new class extends Component {
     {
         $this->validate([
             'productName' => 'required|string|max:255',
+            'productNameEn' => 'nullable|string|max:255',
             'productCategoryId' => 'required|exists:categories,id',
             'productPrice' => 'required|numeric|min:0',
             'productStock' => 'required|integer|min:0',
             'productDescription' => 'nullable|string',
+            'productDescriptionEn' => 'nullable|string',
             'newImages' => 'nullable|array|max:10',
             'newImages.*' => 'image|max:4096',
         ]);
@@ -217,8 +227,9 @@ new class extends Component {
         $data = [
             'category_id' => $this->productCategoryId,
             'name' => $this->productName,
-            'slug' => $this->uniqueSlug(Product::class, $this->productName, $this->editingProductId),
+            'name_en' => trim($this->productNameEn) !== '' ? trim($this->productNameEn) : null,
             'description' => $this->productDescription,
+            'description_en' => trim($this->productDescriptionEn) !== '' ? trim($this->productDescriptionEn) : null,
             'price' => $this->productPrice,
             'stock' => $this->productStock,
             'images' => array_values($images),
@@ -227,8 +238,10 @@ new class extends Component {
         ];
 
         if ($this->editingProductId) {
+            // Slug sengaja tidak diubah saat edit, supaya link produk dan wishlist tetap valid.
             Product::findOrFail($this->editingProductId)->update($data);
         } else {
+            $data['slug'] = $this->uniqueSlug(Product::class, $this->productName);
             $data['reviews_count'] = 0;
             Product::create($data);
         }
@@ -257,7 +270,9 @@ new class extends Component {
         $category = Category::findOrFail($id);
         $this->editingCategoryId = $category->id;
         $this->categoryName = $category->name;
+        $this->categoryNameEn = (string) $category->name_en;
         $this->categoryDescription = (string) $category->description;
+        $this->categoryDescriptionEn = (string) $category->description_en;
         $this->showCategoryModal = true;
     }
 
@@ -271,7 +286,9 @@ new class extends Component {
     {
         $this->editingCategoryId = null;
         $this->categoryName = '';
+        $this->categoryNameEn = '';
         $this->categoryDescription = '';
+        $this->categoryDescriptionEn = '';
         $this->resetErrorBag();
     }
 
@@ -279,18 +296,23 @@ new class extends Component {
     {
         $this->validate([
             'categoryName' => 'required|string|max:255',
+            'categoryNameEn' => 'nullable|string|max:255',
             'categoryDescription' => 'nullable|string',
+            'categoryDescriptionEn' => 'nullable|string',
         ]);
 
         $data = [
             'name' => $this->categoryName,
-            'slug' => $this->uniqueSlug(Category::class, $this->categoryName, $this->editingCategoryId),
+            'name_en' => trim($this->categoryNameEn) !== '' ? trim($this->categoryNameEn) : null,
             'description' => $this->categoryDescription,
+            'description_en' => trim($this->categoryDescriptionEn) !== '' ? trim($this->categoryDescriptionEn) : null,
         ];
 
         if ($this->editingCategoryId) {
+            // Slug sengaja tidak diubah saat edit, supaya URL /category/{slug} tetap valid.
             Category::findOrFail($this->editingCategoryId)->update($data);
         } else {
+            $data['slug'] = $this->uniqueSlug(Category::class, $this->categoryName);
             Category::create($data);
         }
 
@@ -392,7 +414,7 @@ new class extends Component {
                 <select class="admin-mini-select" wire:model.live="filterCategory">
                     <option value="all">{{ __('admin-products.all_categories') }}</option>
                     @foreach($this->categoriesList as $cat)
-                        <option value="{{ $cat->id }}">{{ $cat->name }}</option>
+                        <option value="{{ $cat->id }}">{{ $cat->localized_name }}</option>
                     @endforeach
                 </select>
                 <select class="admin-mini-select" wire:model.live="filterStock">
@@ -421,14 +443,14 @@ new class extends Component {
                             <td>
                                 <div class="admin-item-cell">
                                     <div>
-                                        <div class="name">{{ $product->name }}</div>
+                                        <div class="name">{{ $product->localized_name }}</div>
                                         @if(!empty($product->sizes))
                                             <div class="variant">{{ __('admin-products.sizes') }}: {{ Str::limit(implode(', ', $product->sizes), 40) }}</div>
                                         @endif
                                     </div>
                                 </div>
                             </td>
-                            <td>{{ $product->category->name ?? '-' }}</td>
+                            <td>{{ $product->category->localized_name ?? '-' }}</td>
                             <td>Rp {{ number_format($product->price, 0, ',', '.') }}</td>
                             <td>
                                 <div>{{ $product->stock }} {{ __('admin-products.stock_unit') }}</div>
@@ -481,7 +503,7 @@ new class extends Component {
                 <div class="admin-category-card" wire:key="cat-{{ $cat->id }}">
                     <div class="icon-box"><svg viewBox="0 0 24 24"><path d="M20 7 12 3 4 7v10l8 4 8-4z"/></svg></div>
                     <div class="txt">
-                        <div class="name">{{ $cat->name }}</div>
+                        <div class="name">{{ $cat->localized_name }}</div>
                         <div class="count">{{ $cat->products_count }} {{ __('admin-products.products_unit') }}</div>
                     </div>
                     <div class="cat-actions">
@@ -540,10 +562,17 @@ new class extends Component {
                     @error('newImages.*') <div class="admin-error-text">{{ $message }}</div> @enderror
                 </div>
 
-                <div class="admin-field">
-                    <label>{{ __('admin-products.product_name') }}</label>
-                    <input type="text" wire:model="productName" placeholder="{{ __('admin-products.product_name_placeholder') }}">
-                    @error('productName') <div class="admin-error-text">{{ $message }}</div> @enderror
+                <div class="admin-field-grid">
+                    <div class="admin-field">
+                        <label>{{ __('admin-products.product_name') }} (ID)</label>
+                        <input type="text" wire:model="productName" placeholder="{{ __('admin-products.product_name_placeholder') }}">
+                        @error('productName') <div class="admin-error-text">{{ $message }}</div> @enderror
+                    </div>
+                    <div class="admin-field">
+                        <label>{{ __('admin-products.product_name') }} (EN)</label>
+                        <input type="text" wire:model="productNameEn" placeholder="{{ __('admin-products.product_name_placeholder') }}">
+                        @error('productNameEn') <div class="admin-error-text">{{ $message }}</div> @enderror
+                    </div>
                 </div>
 
                 <div class="admin-field-grid">
@@ -552,7 +581,7 @@ new class extends Component {
                         <select wire:model="productCategoryId">
                             <option value="">—</option>
                             @foreach($this->categoriesList as $cat)
-                                <option value="{{ $cat->id }}">{{ $cat->name }}</option>
+                                <option value="{{ $cat->id }}">{{ $cat->localized_name }}</option>
                             @endforeach
                         </select>
                         @error('productCategoryId') <div class="admin-error-text">{{ $message }}</div> @enderror
@@ -618,8 +647,13 @@ new class extends Component {
                 </div>
 
                 <div class="admin-field">
-                    <label>{{ __('admin-products.description') }}</label>
+                    <label>{{ __('admin-products.description') }} (ID)</label>
                     <textarea wire:model="productDescription" placeholder="{{ __('admin-products.description_placeholder') }}"></textarea>
+                </div>
+
+                <div class="admin-field">
+                    <label>{{ __('admin-products.description') }} (EN)</label>
+                    <textarea wire:model="productDescriptionEn" placeholder="{{ __('admin-products.description_placeholder') }}"></textarea>
                 </div>
 
                 <div class="admin-modal-actions">
@@ -641,15 +675,28 @@ new class extends Component {
                     </button>
                 </div>
 
-                <div class="admin-field">
-                    <label>{{ __('admin-products.category_name') }}</label>
-                    <input type="text" wire:model="categoryName" placeholder="{{ __('admin-products.category_name_placeholder') }}">
-                    @error('categoryName') <div class="admin-error-text">{{ $message }}</div> @enderror
+                <div class="admin-field-grid">
+                    <div class="admin-field">
+                        <label>{{ __('admin-products.category_name') }} (ID)</label>
+                        <input type="text" wire:model="categoryName" placeholder="{{ __('admin-products.category_name_placeholder') }}">
+                        @error('categoryName') <div class="admin-error-text">{{ $message }}</div> @enderror
+                    </div>
+                    <div class="admin-field">
+                        <label>{{ __('admin-products.category_name') }} (EN)</label>
+                        <input type="text" wire:model="categoryNameEn" placeholder="{{ __('admin-products.category_name_placeholder') }}">
+                        @error('categoryNameEn') <div class="admin-error-text">{{ $message }}</div> @enderror
+                    </div>
                 </div>
 
                 <div class="admin-field">
-                    <label>{{ __('admin-products.short_description') }}</label>
+                    <label>{{ __('admin-products.short_description') }} (ID)</label>
                     <textarea wire:model="categoryDescription" placeholder="{{ __('admin-products.short_description_placeholder') }}"></textarea>
+                </div>
+
+                <div class="admin-field">
+                    <label>{{ __('admin-products.short_description') }} (EN)</label>
+                    <textarea wire:model="categoryDescriptionEn" placeholder="{{ __('admin-products.short_description_placeholder') }}"></textarea>
+                    @error('categoryDescriptionEn') <div class="admin-error-text">{{ $message }}</div> @enderror
                 </div>
 
                 <div class="admin-modal-actions">

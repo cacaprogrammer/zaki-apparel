@@ -35,7 +35,8 @@ new class extends Component {
         // Terima orderId dengan atau tanpa '#' / prefix 'ZA-' di URL
         $orderId = ltrim($orderId, '#');
 
-        $order = Order::with('items.review')
+        // Relasi product ikut dimuat supaya nama barang bisa mengikuti bahasa yang aktif.
+        $order = Order::with(['items.review', 'items.product'])
             ->where('order_number', $orderId)
             ->orWhere('order_number', 'ZA-' . ltrim($orderId, 'ZA-'))
             ->first();
@@ -46,10 +47,13 @@ new class extends Component {
         $this->orderId = $order->order_number;
         $this->placedOn = $order->created_at->translatedFormat('j F Y');
 
+        // Nama barang mengikuti bahasa aktif lewat produk aslinya. Kalau produknya
+        // sudah dihapus dari database, otomatis memakai nama salinan yang tersimpan
+        // di pesanan, jadi riwayat pesanan lama tetap utuh.
         $this->items = $order->items->map(fn($item) => [
             'id' => $item->product_id,
             'order_item_id' => $item->id,
-            'name' => $item->name,
+            'name' => $item->product?->localized_name ?? $item->name,
             'color' => $item->color,
             'size' => $item->size,
             'qty' => $item->qty,
@@ -306,7 +310,7 @@ new class extends Component {
     // barang itu harus masih ada. Kalau salah satu tidak terpenuhi, hasilnya null.
     protected function findOwnItem(int $itemId): ?OrderItem
     {
-        $item = OrderItem::with(['order', 'review'])->find($itemId);
+        $item = OrderItem::with(['order', 'review', 'product'])->find($itemId);
 
         if (!$item || !$item->order) {
             return null;
@@ -343,7 +347,7 @@ new class extends Component {
         $this->reviewRating = $item->review?->rating ?? 0;
         $this->reviewComment = $item->review?->comment ?? '';
         $this->reviewTarget = [
-            'name' => $item->name,
+            'name' => $item->product?->localized_name ?? $item->name,
             'color' => $item->color,
             'size' => $item->size,
             'image' => $item->image,
@@ -552,7 +556,7 @@ new class extends Component {
                         <div class="order-item-body">
                             <div>
                                 <h4>{{ $item['name'] }}</h4>
-                                <div class="meta">{{ __('order-detail.color') }}: {{ $item['color'] }}</div>
+                                <div class="meta">{{ __('order-detail.color') }}: {{ \App\Support\ColorName::translate($item['color']) }}</div>
                                 <div class="meta">{{ __('order-detail.size') }}: {{ $item['size'] }}</div>
                             </div>
                             <div>
@@ -695,7 +699,7 @@ new class extends Component {
                     </div>
                     <div>
                         <div class="name">{{ $reviewTarget['name'] }}</div>
-                        <div class="meta">{{ __('order-detail.color') }}: {{ $reviewTarget['color'] }} · {{ __('order-detail.size') }}: {{ $reviewTarget['size'] }}</div>
+                        <div class="meta">{{ __('order-detail.color') }}: {{ \App\Support\ColorName::translate($reviewTarget['color']) }} · {{ __('order-detail.size') }}: {{ $reviewTarget['size'] }}</div>
                     </div>
                 </div>
 

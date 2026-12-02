@@ -52,5 +52,9 @@ return [
             'title' => 'New reply to your review',
             'desc' => 'On :product: “:preview”',
         ],
+        'promo_new' => [
+            'title' => 'New promo for you',
+            'desc' => 'Use code :code at Checkout to get :discount off.',
+        ],
     ],
 ];

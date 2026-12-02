@@ -54,5 +54,7 @@ return [
         'email_invalid' => 'Invalid email format.',
         'message_required' => 'Message is required.',
         'message_min' => 'Message must be at least 5 characters.',
+        'message_max' => 'Message must not exceed 2000 characters.',
+        'too_many' => 'Too many messages sent. Please try again later.',
     ],
 ];

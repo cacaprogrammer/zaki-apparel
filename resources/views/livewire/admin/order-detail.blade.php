@@ -141,6 +141,20 @@ new class extends Component {
             } elseif ($previousStatus === 'cancelled' && $this->status !== 'cancelled') {
                 $this->order->reservePromoQuota();
             }
+
+            // Stok produk mengikuti status order: dibatalkan = stok yang tadinya
+            // sudah dikurangi dikembalikan (restoreStock tidak melakukan apa-apa
+            // kalau stok order ini belum pernah dikurangi). Dibuka lagi dari status
+            // batal dan pesanan sudah dibayar = stok dikurangi lagi.
+            if ($previousStatus !== 'cancelled' && $this->status === 'cancelled') {
+                $this->order->restoreStock();
+            } elseif (
+                $previousStatus === 'cancelled'
+                && $this->status !== 'cancelled'
+                && $this->order->payment_status === 'paid'
+            ) {
+                $this->order->deductStock();
+            }
         });
 
         $this->order->refresh();

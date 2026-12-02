@@ -92,7 +92,13 @@ new class extends Component {
             })
             ->when($this->priceMin !== null && $this->priceMin !== '', fn($q) => $q->where('price', '>=', (float) $this->priceMin))
             ->when($this->priceMax !== null && $this->priceMax !== '', fn($q) => $q->where('price', '<=', (float) $this->priceMax))
-            ->when(!empty($this->search), fn($q) => $q->where('name', 'like', '%' . $this->search . '%'))
+            ->when(!empty($this->search), function ($q) {
+                $keyword = '%' . $this->search . '%';
+                $q->where(function ($qq) use ($keyword) {
+                    $qq->where('name', 'like', $keyword)
+                       ->orWhere('name_en', 'like', $keyword);
+                });
+            })
             ->orderByDesc('id')
             ->paginate(6);
     }

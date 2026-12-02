@@ -52,5 +52,9 @@ return [
             'title' => 'Ada balasan baru untuk ulasanmu',
             'desc' => 'Pada :product: “:preview”',
         ],
+        'promo_new' => [
+            'title' => 'Promo baru untukmu',
+            'desc' => 'Pakai kode :code di Checkout dan dapatkan diskon :discount.',
+        ],
     ],
 ];

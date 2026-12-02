@@ -36,14 +36,6 @@ new class extends Component {
         $this->avatarInitial = strtoupper(substr(trim($this->name), 0, 1)) ?: 'U';
     }
 
-    /**
-     * Jumlah notifikasi belum dibaca milik pengguna yang login (untuk lencana di sidebar).
-     */
-    public function getUnreadNotificationCountProperty(): int
-    {
-        return Auth::check() ? Auth::user()->unreadNotifications()->count() : 0;
-    }
-
     public function setTab(string $tab): void
     {
         $this->activeTab = $tab;
@@ -164,12 +156,9 @@ new class extends Component {
                     {{ __('profile.chat') }}
                     <livewire:chat-unread />
                 </a>
-                <a href="{{ route('notifications') }}">
-                    <svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 5-2 6-2 6h16s-2-1-2-6"/><path d="M10 19a2 2 0 0 0 4 0"/></svg>
-                    {{ __('profile.notifications') }}
-                    @if($this->unreadNotificationCount > 0)
-                        <span class="nav-badge-count">{{ $this->unreadNotificationCount }}</span>
-                    @endif
+                <a href="{{ route('wishlist') }}">
+                    <svg viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg>
+                    {{ __('profile.wishlist') }}
                 </a>
 
                 <button type="button" class="logout" wire:click="$set('showLogoutModal', true)">

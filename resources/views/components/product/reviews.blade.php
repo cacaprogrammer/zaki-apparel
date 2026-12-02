@@ -238,6 +238,13 @@ new class extends Component {
     $data = $this->reviewData();
     $reviews = $data['reviews'];
     $likedIds = $data['liked_ids'];
+
+    $sortLabels = [
+        'newest' => __('product.sort_newest'),
+        'oldest' => __('product.sort_oldest'),
+        'highest' => __('product.sort_highest'),
+        'lowest' => __('product.sort_lowest'),
+    ];
 @endphp
 
 <div class="reviews-wrap">
@@ -262,12 +269,40 @@ new class extends Component {
 
             @if($data['total'] > 0)
                 <div class="reviews-sort-row">
-                    <select wire:model.live="sortBy" class="sort-select">
-                        <option value="newest">{{ __('product.sort_newest') }}</option>
-                        <option value="oldest">{{ __('product.sort_oldest') }}</option>
-                        <option value="highest">{{ __('product.sort_highest') }}</option>
-                        <option value="lowest">{{ __('product.sort_lowest') }}</option>
-                    </select>
+                    {{-- Dropdown urutan buatan sendiri (Alpine.js + Livewire) --}}
+                    <div class="sort-dropdown"
+                         x-data="{ open: false }"
+                         @click.outside="open = false"
+                         @keydown.escape.window="open = false">
+                        <button type="button"
+                                class="sort-trigger"
+                                :class="{ 'open': open }"
+                                @click="open = !open"
+                                aria-haspopup="listbox"
+                                :aria-expanded="open.toString()">
+                            <span>{{ $sortLabels[$sortBy] ?? $sortLabels['newest'] }}</span>
+                            <svg class="sort-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+                        </button>
+
+                        <div class="sort-menu"
+                             x-show="open"
+                             x-cloak
+                             x-transition.origin.top.right.duration.150ms
+                             role="listbox">
+                            @foreach($sortLabels as $value => $label)
+                                <button type="button"
+                                        class="sort-option {{ $sortBy === $value ? 'active' : '' }}"
+                                        role="option"
+                                        aria-selected="{{ $sortBy === $value ? 'true' : 'false' }}"
+                                        @click="$wire.set('sortBy', '{{ $value }}'); open = false">
+                                    <span>{{ $label }}</span>
+                                    @if($sortBy === $value)
+                                        <svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg>
+                                    @endif
+                                </button>
+                            @endforeach
+                        </div>
+                    </div>
                 </div>
             @else
                 <div class="reviews-empty">{{ __('product.no_reviews') }}</div>
@@ -285,7 +320,7 @@ new class extends Component {
 
                         @if($review->orderItem && ($review->orderItem->color || $review->orderItem->size))
                             <div class="review-variant">
-                                {{ __('order-detail.color') }}: {{ $review->orderItem->color }} · {{ __('order-detail.size') }}: {{ $review->orderItem->size }}
+                                {{ __('order-detail.color') }}: {{ \App\Support\ColorName::translate($review->orderItem->color) }} · {{ __('order-detail.size') }}: {{ $review->orderItem->size }}
                             </div>
                         @endif
 

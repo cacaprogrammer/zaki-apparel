@@ -3,8 +3,11 @@
 use Livewire\Component;
 use Livewire\WithPagination;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\Rule;
 use App\Models\Promo;
+use App\Models\User;
+use App\Notifications\PromoNotification;
 
 new class extends Component {
     use WithPagination;
@@ -126,6 +129,31 @@ new class extends Component {
         $this->resetErrorBag();
     }
 
+    /**
+     * Kirim notifikasi promo baru ke semua pembeli (customer).
+     * Pembeli yang mematikan "Promotions & Discounts" di Settings otomatis dilewati
+     * (dicek di PromoNotification::via).
+     * Promo nonaktif, belum mulai, atau sudah berakhir tidak diumumkan.
+     */
+    protected function notifyBuyers(Promo $promo): void
+    {
+        if (!$promo->is_active) {
+            return;
+        }
+
+        if ($promo->starts_at && $promo->starts_at->isFuture()) {
+            return;
+        }
+
+        if ($promo->ends_at && $promo->ends_at->isPast()) {
+            return;
+        }
+
+        User::where('role', 'customer')->chunkById(200, function ($users) use ($promo) {
+            Notification::send($users, new PromoNotification($promo));
+        });
+    }
+
     public function savePromo(): void
     {
         // Kode selalu huruf besar tanpa spasi di pinggir, jadi "zaki10" = "ZAKI10".
@@ -199,7 +227,8 @@ new class extends Component {
             Promo::findOrFail($this->editingPromoId)->update($data);
             $this->notice = __('admin-promos.notice_updated');
         } else {
-            Promo::create($data);
+            $promo = Promo::create($data);
+            $this->notifyBuyers($promo);
             $this->notice = __('admin-promos.notice_created');
         }
 

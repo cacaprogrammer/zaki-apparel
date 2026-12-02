@@ -54,5 +54,7 @@ return [
         'email_invalid' => 'Format email tidak valid.',
         'message_required' => 'Pesan wajib diisi.',
         'message_min' => 'Pesan minimal 5 karakter.',
+        'message_max' => 'Pesan maksimal 2000 karakter.',
+        'too_many' => 'Terlalu banyak pesan terkirim. Silakan coba lagi nanti.',
     ],
 ];

@@ -667,3 +667,33 @@ button{ font-family:inherit; cursor:pointer; }
    ============================================================ */
 .admin-settings-wrap{ max-width:760px; }
 .admin-card-desc{ font-size:12.5px; color:var(--muted); line-height:1.6; margin:-8px 0 20px; }
+
+/* ============================================================
+   MANAGE CONTACT MESSAGES — tambahan untuk admin.css
+   (tempel di akhir file admin.css yang sudah ada)
+   ============================================================ */
+.admin-status-pill.unread::before{ background:var(--gold); }
+.admin-status-pill.read::before{ background:#B7B2A9; }
+
+.admin-table tbody tr.admin-row-unread td{ background:rgba(212,175,55,0.05); }
+.admin-table tbody tr.admin-row-unread .admin-msg-sender .name{ font-weight:800; }
+
+.admin-msg-sender .name{ font-weight:600; color:var(--ink); }
+.admin-msg-sender .email{ font-size:11.5px; color:var(--muted); margin-top:2px; }
+.admin-msg-preview{ font-size:12.5px; line-height:1.55; color:var(--ink); max-width:380px; word-break:break-word; }
+.admin-msg-date{ font-size:12.5px; line-height:1.6; color:var(--ink); white-space:nowrap; }
+.admin-msg-date span{ color:var(--muted); font-size:11.5px; }
+.admin-msg-actions{ display:inline-flex; gap:6px; }
+
+.admin-msg-detail-meta{ display:grid; grid-template-columns:1fr 1fr 1fr; gap:14px; margin-bottom:18px; }
+.admin-msg-detail-meta .lbl{ font-size:11px; color:var(--muted); margin-bottom:4px; }
+.admin-msg-detail-meta .val{ font-size:13px; font-weight:600; color:var(--ink); word-break:break-word; }
+.admin-msg-full{
+  white-space:pre-wrap; word-break:break-word; background:var(--surface-2); border:1px solid var(--line);
+  border-radius:10px; padding:16px 18px; font-size:13px; line-height:1.7; color:var(--ink);
+}
+.admin-modal-actions a.admin-btn-primary{ text-decoration:none; }
+
+@media (max-width: 780px){
+  .admin-msg-detail-meta{ grid-template-columns:1fr; }
+}

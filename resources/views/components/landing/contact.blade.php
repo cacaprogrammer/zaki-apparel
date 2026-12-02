@@ -1,6 +1,8 @@
 <?php
 
 use Livewire\Component;
+use Illuminate\Support\Facades\RateLimiter;
+use App\Models\ContactMessage;
 
 new class extends Component {
     public string $name = '';
@@ -10,19 +12,37 @@ new class extends Component {
 
     public function send(): void
     {
+        $this->sent = false;
+
         $this->validate([
             'name' => 'required|string|max:255',
-            'email' => 'required|email',
-            'message' => 'required|string|min:5',
+            'email' => 'required|email|max:255',
+            'message' => 'required|string|min:5|max:2000',
         ], [
             'name.required' => __('landing.validation.name_required'),
             'email.required' => __('landing.validation.email_required'),
             'email.email' => __('landing.validation.email_invalid'),
             'message.required' => __('landing.validation.message_required'),
             'message.min' => __('landing.validation.message_min'),
+            'message.max' => __('landing.validation.message_max'),
         ]);
 
-        // Dummy: belum benar-benar mengirim, hanya simulasi UI
+        // Batasi pengiriman: maksimal 5 pesan per jam per alamat IP (anti spam)
+        $key = 'contact-message:' . request()->ip();
+
+        if (RateLimiter::tooManyAttempts($key, 5)) {
+            $this->addError('message', __('landing.validation.too_many'));
+            return;
+        }
+
+        RateLimiter::hit($key, 3600);
+
+        ContactMessage::create([
+            'name' => trim($this->name),
+            'email' => trim($this->email),
+            'message' => trim($this->message),
+        ]);
+
         $this->sent = true;
         $this->reset(['name', 'email', 'message']);
     }
@@ -67,7 +87,7 @@ new class extends Component {
 
             <div class="contact-info-item">
                 <div class="label">{{ __('landing.store_address_label') }}</div>
-                <div class="value">Jl. Rungkut Industri No. 12<br>Surabaya, Jawa Timur 60293</div>
+                <div class="value">Jl. Gatot Subroto Gang 1, Jodipan, Blimbing<br>Kota Malang, Jawa Timur</div>
             </div>
 
             <div class="contact-info-item">

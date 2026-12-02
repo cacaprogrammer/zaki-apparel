@@ -183,6 +183,13 @@ Route::get('/admin/chats', function () {
     return view('admin-chats');
 })->name('admin.chats')->middleware('auth');
 
+Route::get('/admin/contact-messages', function () {
+    if (!auth()->user()->isAdmin()) {
+        abort(403);
+    }
+    return view('admin-contact-messages');
+})->name('admin.contact-messages')->middleware('auth');
+
 Route::get('/admin/settings', function () {
     if (!auth()->user()->isAdmin()) {
         abort(403);

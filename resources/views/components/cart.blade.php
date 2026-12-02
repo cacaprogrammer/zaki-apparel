@@ -107,6 +107,18 @@ new class extends Component {
         return $this->subtotal;
     }
 
+    /**
+     * Produk asli dari database untuk barang-barang di keranjang, dipetakan lewat slug.
+     * Dipakai supaya nama produk di keranjang mengikuti bahasa yang aktif
+     * (nama yang tersimpan di session hanya dipakai kalau produknya sudah dihapus).
+     */
+    public function getCartProductsProperty()
+    {
+        $slugs = collect($this->cartItems)->pluck('slug')->filter()->values()->all();
+
+        return Product::whereIn('slug', $slugs)->get()->keyBy('slug');
+    }
+
     public function getSuggestedItemsProperty()
     {
         $cartSlugs = collect($this->cartItems)->pluck('slug')->filter()->values()->all();
@@ -142,17 +154,22 @@ new class extends Component {
                     <span></span>
                 </div>
 
+                @php $cartProducts = $this->cartProducts; @endphp
+
                 @foreach($cartItems as $item)
+                    @php
+                        $itemName = $cartProducts->get($item['slug'] ?? '')?->localized_name ?? $item['name'];
+                    @endphp
                     <div class="cart-item-row" wire:key="cart-{{ $item['id'] }}">
                         <input type="checkbox" wire:click="toggleSelect('{{ $item['id'] }}')" @checked($selected[$item['id']] ?? false)>
 
                         <div class="cart-item-thumb">
-                            <img src="{{ $item['image'] }}" alt="{{ $item['name'] }}">
+                            <img src="{{ $item['image'] }}" alt="{{ $itemName }}">
                         </div>
 
                         <div class="cart-item-info">
-                            <h4>{{ $item['name'] }}</h4>
-                            <div class="meta">{{ __('cart.color') }}: {{ $item['color'] }}</div>
+                            <h4>{{ $itemName }}</h4>
+                            <div class="meta">{{ __('cart.color') }}: {{ \App\Support\ColorName::translate($item['color']) }}</div>
                             <div class="meta">{{ __('cart.size') }}: {{ $item['size'] }}</div>
                         </div>
 
@@ -252,12 +269,12 @@ new class extends Component {
                             </svg>
                         </button>
                         @if($item->image_url)
-                            <img src="{{ $item->image_url }}" alt="{{ $item->name }}">
+                            <img src="{{ $item->image_url }}" alt="{{ $item->localized_name }}">
                         @endif
                     </div>
                     <div class="product-info">
-                        <span class="cat-label">{{ $item->category->name ?? '' }}</span>
-                        <h4>{{ $item->name }}</h4>
+                        <span class="cat-label">{{ $item->category->localized_name ?? '' }}</span>
+                        <h4>{{ $item->localized_name }}</h4>
                         <div class="price">Rp {{ number_format($item->price, 0, ',', '.') }}</div>
                         <a href="/product/{{ $item->slug }}" class="product-view-btn">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/></svg>

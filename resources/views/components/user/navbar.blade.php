@@ -1,6 +1,6 @@
 @once
 <style>
-    /* Titik notifikasi belum dibaca di ikon pengguna */
+    /* Titik notifikasi belum dibaca di ikon lonceng dan ikon pengguna */
     .navbar-icon-btn.has-notif-badge{ position:relative; }
     .nav-notif-dot{
         position:absolute; top:-2px; right:-4px;
@@ -9,6 +9,15 @@
         box-shadow:0 0 0 2px #fff;
         pointer-events:none;
     }
+
+    /* Pembungkus penanda: tidak ikut memakan ruang di dalam tombol, jadi ukuran ikon tetap sama */
+    .nav-notif-wrap{
+        position:absolute; inset:0;
+        pointer-events:none;
+    }
+
+    /* Ikon di semua tombol navbar tidak boleh menyusut */
+    .navbar-icon-btn > svg{ flex-shrink:0; }
 </style>
 @endonce
 
@@ -52,8 +61,8 @@
 
                         @foreach($navCategories as $navCat)
                             <a href="{{ route('category', $navCat->slug) }}" class="cat-item">
-                                <span class="cat-name">{{ $navCat->name }}</span>
-                                <span class="cat-desc">{{ $navCat->description }}</span>
+                                <span class="cat-name">{{ $navCat->localized_name }}</span>
+                                <span class="cat-desc">{{ $navCat->localized_description }}</span>
                             </a>
                         @endforeach
 
@@ -78,20 +87,26 @@
         </ul>
 
         <div class="navbar-actions">
-            <a href="{{ route('wishlist') }}" class="navbar-icon-btn {{ request()->routeIs('wishlist') ? 'active' : '' }}">
-                <svg viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg>
-            </a>
+            {{-- Lonceng notifikasi (sebelumnya ikon hati / Wishlist). Wishlist sekarang ada di menu sidebar Profile. --}}
+            @auth
+                <a href="{{ route('notifications') }}" class="navbar-icon-btn has-notif-badge {{ request()->routeIs('notifications') ? 'active' : '' }}">
+                    <svg viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                    <span class="nav-notif-wrap">
+                        <livewire:notification-badge />
+                    </span>
+                </a>
+            @endauth
+
             <a href="{{ route('cart') }}" class="navbar-icon-btn {{ request()->routeIs('cart') ? 'active' : '' }}">
                 <svg viewBox="0 0 24 24"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/></svg>
             </a>
 
             @auth
-                {{-- Dropdown profile: hanya My Profile + Logout. Notifikasi dipindah ke halaman Profile. --}}
+                {{-- Dropdown profile: hanya My Profile + Logout. Titik di ikon ini sekarang khusus balasan chat admin. --}}
                 <div class="navbar-user" :class="{ 'open': userOpen }" @click.outside="userOpen = false">
                     <button type="button" class="navbar-icon-btn has-notif-badge" @click="userOpen = !userOpen">
                         <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20.5c1.6-4 4.4-6 7.5-6s5.9 2 7.5 6"/></svg>
-                        <livewire:notification-badge />
-                        {{-- Titik yang sama untuk balasan chat admin yang belum dibaca --}}
+                        {{-- Titik untuk balasan chat admin yang belum dibaca --}}
                         <livewire:chat-unread mode="dot" />
                     </button>
                     <div class="navbar-user-panel">

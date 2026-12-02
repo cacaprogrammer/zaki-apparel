@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Order;
 use App\Notifications\OrderPaymentNotification;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class MidtransNotificationController extends Controller
@@ -70,13 +71,20 @@ class MidtransNotificationController extends Controller
 
     private function markAsPaid(Order $order, ?string $paymentType): void
     {
-        $order->update([
-            'status' => 'processing',
-            'payment_status' => 'paid',
-            'payment_method' => $paymentType,
-            'paid_at' => now(),
-            'processing_at' => now(),
-        ]);
+        // Update status dan pengurangan stok dalam satu transaksi: kalau stok
+        // gagal dikurangi, status paid ikut dibatalkan dan Midtrans akan
+        // mencoba mengirim notifikasi lagi.
+        DB::transaction(function () use ($order, $paymentType) {
+            $order->update([
+                'status' => 'processing',
+                'payment_status' => 'paid',
+                'payment_method' => $paymentType,
+                'paid_at' => now(),
+                'processing_at' => now(),
+            ]);
+
+            $order->deductStock();
+        });
 
         $this->notifyCustomer($order, 'paid');
     }

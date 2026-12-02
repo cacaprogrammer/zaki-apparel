@@ -1,5 +1,8 @@
+/* Halaman Notifications berdiri sendiri (tanpa sidebar profil), isi di tengah */
+.notif-page{ max-width:820px; margin:0 auto; padding:28px 32px 80px; }
+
 .notif-main-head{ display:flex; align-items:flex-start; justify-content:space-between; flex-wrap:wrap; gap:14px; margin-bottom:20px; }
-.notif-main-head h2{ font-family:'Playfair Display', serif; font-size:24px; font-weight:700; color:var(--ink); margin:0 0 4px; }
+.notif-main-head h2{ font-family:'Playfair Display', serif; font-size:28px; font-weight:700; color:var(--ink); margin:0 0 4px; }
 .notif-main-head .sub{ font-size:12px; color:var(--muted); }
 .mark-all-read-btn{
   background:none; border:none; font-size:12px; font-weight:700; color:var(--gold-deep); cursor:pointer; font-family:inherit;
@@ -51,6 +54,7 @@
 .notif-scroll-area::-webkit-scrollbar-thumb:hover{ background:var(--gold); }
 
 @media (max-width: 700px){
+  .notif-page{ padding:20px 20px 60px; }
   .notif-body .top-line{ flex-direction:column; align-items:flex-start; gap:2px; }
   .notif-body .time{ margin-left:0; }
 }

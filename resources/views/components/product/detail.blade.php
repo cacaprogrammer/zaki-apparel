@@ -363,7 +363,7 @@ new class extends Component {
                     <div class="color-chips">
                         @foreach($product['colors'] as $key => $color)
                             <div class="color-chip {{ $selectedColor === $key ? 'active' : '' }}" wire:click="selectColor('{{ $key }}')">
-                                {{ $color['label'] }}
+                                {{ \App\Support\ColorName::translate($color['label']) }}
                             </div>
                         @endforeach
                     </div>
@@ -453,7 +453,7 @@ new class extends Component {
                         <img src="{{ $lastAddedItem['image'] }}" alt="">
                         <div class="info">
                             <div class="name">{{ $lastAddedItem['name'] }}</div>
-                            <div class="meta">{{ $lastAddedItem['color'] }}, {{ $lastAddedItem['size'] }} · Qty {{ $lastAddedItem['qty'] }}</div>
+                            <div class="meta">{{ \App\Support\ColorName::translate($lastAddedItem['color']) }}, {{ $lastAddedItem['size'] }} · Qty {{ $lastAddedItem['qty'] }}</div>
                             <div class="price">Rp {{ number_format($lastAddedItem['price'] * $lastAddedItem['qty'], 0, ',', '.') }}</div>
                         </div>
                     </div>
